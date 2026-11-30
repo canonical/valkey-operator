@@ -5,7 +5,6 @@
 import json
 from hashlib import sha256
 from pathlib import Path
-from subprocess import CompletedProcess
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -1780,28 +1779,20 @@ def test_build_sans_ip_adds_all_ingress_addresses_on_vm(vm_cert_mocks):
     ctx = testing.Context(ValkeyCharm, app_trusted=True)
     state_in = _vm_state({_vm_peer_relation()}, ["10.0.0.5", "203.0.113.7"])
 
-    with patch(
-        "subprocess.run",
-        return_value=CompletedProcess(returncode=0, args=[], stdout="10.0.0.5"),
-    ):
-        with ctx(ctx.on.update_status(), state_in) as manager:
-            assert manager.charm.tls_manager.build_sans_ip() == {
-                "127.1.1.1",
-                "10.0.0.5",
-                "203.0.113.7",
-            }
+    with ctx(ctx.on.update_status(), state_in) as manager:
+        assert manager.charm.tls_manager.build_sans_ip() == {
+            "127.1.1.1",
+            "10.0.0.5",
+            "203.0.113.7",
+        }
 
 
 def test_build_sans_ip_ignores_unresolved_ingress_hostname_on_vm(vm_cert_mocks):
     ctx = testing.Context(ValkeyCharm, app_trusted=True)
     state_in = _vm_state({_vm_peer_relation()}, ["ec2-1-2-3-4.example.com", "10.0.0.5"])
 
-    with patch(
-        "subprocess.run",
-        return_value=CompletedProcess(returncode=0, args=[], stdout="10.0.0.5"),
-    ):
-        with ctx(ctx.on.update_status(), state_in) as manager:
-            assert manager.charm.tls_manager.build_sans_ip() == {"127.1.1.1", "10.0.0.5"}
+    with ctx(ctx.on.update_status(), state_in) as manager:
+        assert manager.charm.tls_manager.build_sans_ip() == {"127.1.1.1", "10.0.0.5"}
 
 
 def test_config_changed_regenerates_self_signed_certificate_when_ingress_address_added(

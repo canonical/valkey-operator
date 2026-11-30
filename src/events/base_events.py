@@ -700,11 +700,12 @@ class BaseEvents(ops.Object):
             logger.info("Waiting for another operation to finish before switching public IP mode")
             return False
 
-        new_address = self.charm.state.public_address
+        new_address = ""
         if (
             self.charm.state.config.get("use-public-ips")
             and not self.charm.state.unit_server.is_public_ip_enabled
         ):
+            new_address = self.charm.state.public_address
             if not self.charm.state.is_public_ip_state_valid:
                 logger.warning("Cannot enable public IP mode, invalid state")
                 return False

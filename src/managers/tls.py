@@ -156,8 +156,9 @@ class TLSManager(ManagerStatusProtocol):
 
         sans_ip.add(self.state.endpoint)
         sans_ip.update(self.state.ingress_addresses)
-        # always add public IP if present, even if not enabled, to avoid cert update when enabling
-        sans_ip.add(self.state.public_address)
+
+        if (public_ip := self.state.public_address) and self._is_public_ip_address(public_ip):
+            sans_ip.add(public_ip)
 
         return frozenset(sans_ip)
 
@@ -450,6 +451,15 @@ class TLSManager(ManagerStatusProtocol):
         try:
             ip_address(input_value)
             return True
+        except ValueError:
+            return False
+
+    def _is_public_ip_address(self, address: str) -> bool:
+        """Check if a given str is a valid public IP address."""
+        try:
+            if ip_address(address).is_global:
+                return True
+            return False
         except ValueError:
             return False
 
