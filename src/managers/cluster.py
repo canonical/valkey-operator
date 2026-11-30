@@ -827,11 +827,8 @@ class ClusterManager(ManagerStatusProtocol):
         """Get the statuses for public IP mode."""
         status_list: list[StatusObject] = []
 
-        if (
-            self.state.unit_server.is_public_ip_enabled
-            and self.state.advertised_address != self.state.public_address
-        ):
-            status_list.append(ClusterStatuses.PUBLIC_IP_NOT_UPDATED.value)
+        if self.state.unit_server.model.ip_mode_transition:
+            status_list.append(ClusterStatuses.PUBLIC_IP_TRANSITION.value)
 
         if self.state.config.get("use-public-ips"):
             if self.state.substrate == Substrate.K8S:

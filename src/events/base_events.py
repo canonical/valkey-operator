@@ -9,7 +9,7 @@ import time
 from typing import TYPE_CHECKING
 
 import ops
-from charmlibs.rollingops import OperationResult, RollingOpsNoRelationError
+from charmlibs.rollingops import OperationResult, RollingOpsNoRelationError, RollingOpsStatus
 from pydantic import ValidationError
 
 from common.exceptions import (
@@ -687,10 +687,18 @@ class BaseEvents(ops.Object):
         if (
             self.charm.state.substrate != Substrate.VM
             or not self.charm.state.unit_server.is_started
-            or not self.charm.state.unit_server.model.advertised_address
         ):
-            # K8s uses hostnames, and the start flow records the address itself
             return True
+
+        if (
+            self.charm.refresh_manager.refresh_in_progress
+            or self.charm.state.is_tls_transitioning
+            # avoid interference with other restart operation
+            or self.charm.rollingops.state.status
+            in [RollingOpsStatus.WAITING, RollingOpsStatus.GRANTED]
+        ):
+            logger.info("Waiting for another operation to finish before switching public IP mode")
+            return False
 
         new_address = self.charm.state.public_address
         if (
@@ -701,14 +709,24 @@ class BaseEvents(ops.Object):
                 logger.warning("Cannot enable public IP mode, invalid state")
                 return False
 
-            self.charm.state.unit_server.update({"public_ip_mode": True})
+            self.charm.state.unit_server.update(
+                {
+                    "public_ip_mode": True,
+                    "ip_mode_transition": True,
+                }
+            )
             logger.info("Enabling public IP %s", new_address)
 
         if self.charm.state.unit_server.is_public_ip_enabled and not self.charm.state.config.get(
             "use-public-ips"
         ):
             logger.info("Disabling public IP mode")
-            self.charm.state.unit_server.update({"public_ip_mode": False})
+            self.charm.state.unit_server.update(
+                {
+                    "public_ip_mode": False,
+                    "ip_mode_transition": True,
+                }
+            )
             new_address = self.charm.state.unit_server.model.private_ip
 
         if not new_address or new_address == self.charm.state.unit_server.model.advertised_address:
@@ -720,14 +738,6 @@ class BaseEvents(ops.Object):
                 logger.info("No new public address anymore, dropping the move")
                 self.charm.state.unit_server.update({"pending_advertised_address": ""})
             return True
-
-        if self.charm.refresh_manager.refresh_in_progress:
-            logger.info("Waiting for the refresh to finish before moving address")
-            return False
-
-        if self.charm.state.is_tls_transitioning:
-            logger.info("Waiting for TLS transition to finish before moving address")
-            return False
 
         if self.charm.state.unit_server.model.pending_advertised_address != new_address:
             logger.info("Moving to %s", new_address)
@@ -830,7 +840,7 @@ class BaseEvents(ops.Object):
         self.charm.state.unit_server.update({"is_sentinel_healthy": True})
         return OperationResult.RELEASE
 
-    def _move_address(self) -> OperationResult:
+    def _move_address(self) -> OperationResult:  # noqa: C901
         """Move this unit to its `pending_ip` with at most one failover, see DA296.
 
         Returns:
@@ -851,14 +861,20 @@ class BaseEvents(ops.Object):
             except ValkeyWorkloadCommandError:
                 # the old address is gone, as after a DHCP change
                 run_id = VALKEY_DOWN_RUN_ID
+
+            # from now on, the pending address is the actual one
+            if pending_ip := self.charm.state.unit_server.model.pending_ip:
+                self.charm.state.unit_server.update({"private_ip": pending_ip})
+            if (
+                pending_advertised_address
+                := self.charm.state.unit_server.model.pending_advertised_address
+            ):
+                self.charm.state.unit_server.update(
+                    {"advertised_address": pending_advertised_address}
+                )
+
             # the restart must replace the running process, whatever restarted it since
-            self.charm.state.unit_server.update(
-                {
-                    "private_ip": self.charm.state.unit_server.model.pending_ip,
-                    "advertised_address": self.charm.state.unit_server.model.pending_advertised_address,
-                    "restart_run_id": run_id,
-                }
-            )
+            self.charm.state.unit_server.update({"restart_run_id": run_id})
 
         try:
             if (
@@ -881,6 +897,8 @@ class BaseEvents(ops.Object):
 
         if self._restart_services(True, True, primary_endpoint) != OperationResult.RELEASE:
             return OperationResult.RETRY_HOLD
+
+        self.charm.state.unit_server.update({"ip_mode_transition": ""})
 
         try:
             # Sentinel only forgets the old address on a reset. Reset before the next unit gets
@@ -906,6 +924,11 @@ class BaseEvents(ops.Object):
                 "pending_advertised_address": "",
             }
         )
+
+        if not self.charm.state.unit_server.is_public_ip_enabled:
+            # reset in case it will be re-enabled later
+            self.charm.state.unit_server.update({"advertised_address": ""})
+
         logger.info("Moved to %s", self.charm.state.advertised_address)
         if self.charm.state.client_tls_relation:
             # the provider's certificate still lists the old address
@@ -979,9 +1002,11 @@ class BaseEvents(ops.Object):
         if not self._request_bind_address_move():
             # rerun after the refresh, the rest of this handler doesn't wait for it
             event.defer()
+            return
 
         if not self._request_public_address_move():
             event.defer()
+            return
 
         if not self.charm.unit.is_leader():
             return
@@ -1326,12 +1351,7 @@ class BaseEvents(ops.Object):
         try:
             # The unit has not started yet. It can start with the new address directly
             self.charm.state.unit_server.update(
-                {
-                    "private_ip": self.charm.state.bind_address,
-                    "pending_ip": "",
-                    "advertised_address": self.charm.state.public_address,
-                    "pending_advertised_address": "",
-                }
+                {"private_ip": self.charm.state.bind_address, "pending_ip": ""}
             )
         except ValueError:
             # raised from state.bind_address
@@ -1343,4 +1363,10 @@ class BaseEvents(ops.Object):
                     "Public IP mode configured, but invalid state - deferring start"
                 )
 
-            self.charm.state.unit_server.update({"public_ip_mode": True})
+            self.charm.state.unit_server.update(
+                {
+                    "public_ip_mode": True,
+                    "advertised_address": self.charm.state.public_address,
+                    "pending_advertised_address": "",
+                }
+            )

@@ -975,6 +975,7 @@ def test_enable_public_ip_mode(vm_environment):
         state_out = ctx.run(ctx.on.config_changed(), state_in)
         restart.assert_called_once()
         assert state_out.get_relation(1).local_unit_data["public-ip-mode"] == "true"
+        assert state_out.get_relation(1).local_unit_data["ip-mode-transition"] == "true"
         assert (
             state_out.get_relation(1).local_unit_data["pending-advertised-address"]
             == "18.198.201.63"
@@ -1015,6 +1016,7 @@ def test_enable_public_ip_mode_no_tls(vm_environment):
         state_out = ctx.run(ctx.on.config_changed(), state_in)
         restart.assert_not_called()
         assert not state_out.get_relation(1).local_unit_data.get("public-ip-mode")
+        assert not state_out.get_relation(1).local_unit_data.get("ip-mode-transition")
 
 
 def test_enable_public_ip_mode_no_ip(vm_environment):
@@ -1052,6 +1054,7 @@ def test_enable_public_ip_mode_no_ip(vm_environment):
         state_out = ctx.run(ctx.on.config_changed(), state_in)
         restart.assert_not_called()
         assert not state_out.get_relation(1).local_unit_data.get("public-ip-mode")
+        assert not state_out.get_relation(1).local_unit_data.get("ip-mode-transition")
 
 
 def test_disable_public_ip_mode(vm_environment):
@@ -1087,6 +1090,7 @@ def test_disable_public_ip_mode(vm_environment):
         state_out = ctx.run(ctx.on.config_changed(), state_in)
         restart.assert_called_once()
         assert state_out.get_relation(1).local_unit_data["public-ip-mode"] == "false"
+        assert state_out.get_relation(1).local_unit_data["ip-mode-transition"] == "true"
         assert (
             state_out.get_relation(1).local_unit_data["pending-advertised-address"] == "127.1.1.1"
         )

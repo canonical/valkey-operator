@@ -69,9 +69,9 @@ class ClusterStatuses(Enum):
         message="Moving to the address in the bound space",
     )
 
-    PUBLIC_IP_NOT_UPDATED = StatusObject(
+    PUBLIC_IP_TRANSITION = StatusObject(
         status="maintenance",
-        message="Public IP address added but not yet updated",
+        message="Public IP transition in progress",
     )
 
     PUBLIC_IP_MODE_TLS_MISSING = StatusObject(

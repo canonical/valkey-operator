@@ -405,6 +405,7 @@ class PeerUnitModel(PeerModel):
     advertised_address: str = Field(default="")
     pending_advertised_address: str = Field(default="")
     public_ip_mode: bool = Field(default=False)
+    ip_mode_transition: bool = Field(default=False)
     scale_down_state: str = Field(default="")
     tls_client_state: str = Field(default="")
     client_cert_ready: bool = Field(default=False)
@@ -607,7 +608,10 @@ class ValkeyServer(RelationState):
         """Return the advertised endpoint for client connections of this unit."""
         return (
             self.model.advertised_address
-            if self.is_public_ip_enabled
+            if self.model.public_ip_mode
+            and not self.model.ip_mode_transition
+            or not self.model.public_ip_mode
+            and self.model.ip_mode_transition
             else self.get_endpoint(substrate)
         )
 
