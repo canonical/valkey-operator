@@ -691,6 +691,12 @@ class BaseEvents(ops.Object):
             return True
 
         if (
+            not self.charm.state.config.get("use-public-ips")
+            and not self.charm.state.unit_server.is_public_ip_enabled
+        ):
+            return True
+
+        if (
             self.charm.refresh_manager.refresh_in_progress
             or self.charm.state.is_tls_transitioning
             # avoid interference with other restart operation
