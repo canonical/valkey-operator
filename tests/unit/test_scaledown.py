@@ -40,13 +40,13 @@ def get_3_unit_peer_relation():
         id=1,
         endpoint=PEER_RELATION,
         local_unit_data={
-            "hostname": "valkey-0",
+            "hostname": "valkey-0.valkey-endpoints",
             "private-ip": "10.0.1.0",
             "start-state": "started",
         },
         peers_data={
             unit_id: {
-                "hostname": f"valkey-{unit_id}",
+                "hostname": f"valkey-{unit_id}.valkey-endpoints",
                 "private-ip": f"10.0.1.{unit_id}",
                 "start-state": "started",
             }
@@ -213,7 +213,10 @@ def test_primary():
         ),
         patch("common.locks.ValkeyScaleDownLockBackend.acquire"),
         patch("common.locks.ValkeyScaleDownLockBackend.release"),
-        patch("managers.sentinel.SentinelManager.get_primary_ip", return_value="valkey-0"),
+        patch(
+            "managers.sentinel.SentinelManager.get_primary_ip",
+            return_value="valkey-0.valkey-endpoints",
+        ),
         patch("workload_k8s.ValkeyK8sWorkload.stop") as mock_stop,
         patch("common.client.SentinelClient.failover_primary_coordinated") as mock_failover,
         patch(

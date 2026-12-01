@@ -700,12 +700,11 @@ class BaseEvents(ops.Object):
             logger.info("Waiting for another operation to finish before switching public IP mode")
             return False
 
-        new_address = ""
+        new_address = self.charm.state.public_address
         if (
             self.charm.state.config.get("use-public-ips")
             and not self.charm.state.unit_server.is_public_ip_enabled
         ):
-            new_address = self.charm.state.public_address
             if not self.charm.state.is_public_ip_state_valid:
                 logger.warning("Cannot enable public IP mode, invalid state")
                 return False
@@ -1003,11 +1002,9 @@ class BaseEvents(ops.Object):
         if not self._request_bind_address_move():
             # rerun after the refresh, the rest of this handler doesn't wait for it
             event.defer()
-            return
 
         if not self._request_public_address_move():
             event.defer()
-            return
 
         if not self.charm.unit.is_leader():
             return
@@ -1262,9 +1259,7 @@ class BaseEvents(ops.Object):
             return
 
         active_sentinels = self.charm.sentinel_manager.get_active_sentinel_ips(primary_ip)
-        unit_is_primary = primary_ip == self.charm.state.unit_server.get_endpoint(
-            self.charm.state.substrate
-        )
+        unit_is_primary = primary_ip == self.charm.state.advertised_address
 
         if unit_is_primary and len(active_sentinels) > 1:
             logger.debug("Triggering sentinel failover on primary IP %s", primary_ip)
