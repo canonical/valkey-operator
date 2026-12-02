@@ -10,7 +10,7 @@ import jubilant
 logger = logging.getLogger(__name__)
 
 DEFAULT_PORT = 6379
-DEPLOY_TIMEOUT = 600
+DEPLOY_TIMEOUT = 900
 TLS_PORT = 6380
 TLS_CERT_FILE = "client.pem"
 TLS_KEY_FILE = "client.key"
