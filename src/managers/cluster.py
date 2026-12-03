@@ -349,14 +349,14 @@ class ClusterManager(ManagerStatusProtocol):
 
     def all_servers_healthy(self, primary_endpoint: str) -> bool:
         """Check if all valkey servers are healthy."""
-        all_servers = [
-            unit.get_endpoint(self.state.substrate)
-            for unit in self.state.servers
-            if unit.is_active
-        ]
+        for server in self.state.servers:
+            if not server.is_active:
+                continue
 
-        for server in all_servers:
-            if not self.is_healthy(is_primary=server == primary_endpoint, hostname=server):
+            if not self.is_healthy(
+                is_primary=server.get_advertised_address(self.state.substrate) == primary_endpoint,
+                hostname=server.get_endpoint(self.state.substrate),
+            ):
                 return False
 
         return True

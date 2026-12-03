@@ -286,11 +286,11 @@ class ValkeyCharm(ops.CharmBase):
 
         try:
             primary = self.sentinel_manager.get_primary_ip()
-            if primary == self.state.endpoint:
+            if primary == self.state.advertised_address:
                 logger.warning("The primary has a corrupted AOF, forcing a failover")
                 self.sentinel_manager.failover(force=True)
                 primary = self.sentinel_manager.get_primary_ip()
-            if primary == self.state.endpoint:
+            if primary == self.state.advertised_address:
                 raise SentinelFailoverError("Sentinel still reports this unit as primary")
             # healing from a down primary leaves this unit empty and promotable (DA291)
             if not self.cluster_manager.is_healthy(is_primary=True, hostname=primary):

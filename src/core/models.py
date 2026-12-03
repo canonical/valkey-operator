@@ -606,14 +606,10 @@ class ValkeyServer(RelationState):
 
     def get_advertised_address(self, substrate: Substrate) -> str:
         """Return the advertised endpoint for client connections of this unit."""
-        return (
-            self.model.advertised_address
-            if self.model.public_ip_mode
-            and not self.model.ip_mode_transition
-            or not self.model.public_ip_mode
-            and self.model.ip_mode_transition
-            else self.get_endpoint(substrate)
-        )
+        if self.model.public_ip_mode != self.model.ip_mode_transition:
+            return self.model.advertised_address
+
+        return self.get_endpoint(substrate)
 
     @property
     def is_public_ip_enabled(self) -> bool:
