@@ -52,6 +52,7 @@ def test_deploy(juju: jubilant.Juju, glide_runner_charm: str) -> None:
         revision=CHARM_REVISIONS_TO_DEPLOY[machine()],
         constraints={"spaces": "alpha,data,alt"},
         bind="alpha valkey-peers=data",
+        force=True if juju.version().major == 4 else False,
     )
     juju.deploy(
         glide_runner_charm,

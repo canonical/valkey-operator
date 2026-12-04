@@ -56,6 +56,7 @@ def test_deploy(juju: jubilant.Juju, substrate: Substrate, glide_runner_charm: s
         revision=CHARM_REVISIONS_TO_DEPLOY[machine()],
         trust=True,
         storage=storage,
+        force=True if substrate == Substrate.VM and juju.version().major == 4 else False,
     )
     juju.deploy(glide_runner_charm, GLIDE_RUNNER_NAME)
     juju.deploy(TLS_NAME, channel=TLS_CHANNEL)

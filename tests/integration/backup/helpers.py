@@ -15,8 +15,8 @@ import jubilant
 from literals import CharmUsers, Substrate
 from tests.integration.helpers import (
     APP_NAME,
-    IMAGE_RESOURCE,
     are_apps_active_and_agents_idle,
+    deploy_valkey,
     exec_valkey_cli,
     get_password,
     get_primary_ip,
@@ -136,12 +136,7 @@ def deploy_and_relate_s3(
 
     # Always deploy the local charm under test -- never a Charmhub revision.
     if APP_NAME not in status.apps:
-        juju.deploy(
-            charm,
-            resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-            num_units=num_units,
-            trust=True,
-        )
+        deploy_valkey(charm, juju, substrate, num_units)
 
     # Require agents idle as well as workloads active: after `integrate` the
     # workloads stay active while the leader's relation hooks (ensure_container +
@@ -221,12 +216,7 @@ def deploy_and_relate_azure(
 
     # Always deploy the local charm under test -- never a Charmhub revision.
     if APP_NAME not in status.apps:
-        juju.deploy(
-            charm,
-            resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-            num_units=num_units,
-            trust=True,
-        )
+        deploy_valkey(charm, juju, substrate, num_units)
 
     # Require agents idle as well as workloads active: after `integrate` the
     # workloads stay active while the leader's relation hooks (ensure_container +
@@ -293,12 +283,7 @@ def deploy_and_relate_gcs(
 
     # Always deploy the local charm under test -- never a Charmhub revision.
     if APP_NAME not in status.apps:
-        juju.deploy(
-            charm,
-            resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-            num_units=num_units,
-            trust=True,
-        )
+        deploy_valkey(charm, juju, substrate, num_units)
 
     juju.wait(
         lambda status: are_apps_active_and_agents_idle(

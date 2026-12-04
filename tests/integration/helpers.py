@@ -64,6 +64,24 @@ DATA_INTEGRATOR_NAME = "data-integrator"
 OBSERVER_LOG = f"/var/snap/valkey-charmed/common/var/log/valkey/{TOPOLOGY_OBSERVER_LOG_FILENAME}"
 
 
+def deploy_valkey(
+    charm: str,
+    juju: jubilant.Juju,
+    substrate: Substrate,
+    num_units: int,
+    storage: dict | None = None,
+) -> None:
+    """Deploy the Valkey charm."""
+    juju.deploy(
+        charm,
+        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
+        num_units=num_units,
+        trust=True if substrate == Substrate.K8S else False,
+        force=True if substrate == Substrate.VM and juju.version().major == 4 else False,
+        storage=storage,
+    )
+
+
 def does_status_match(
     model_status: jubilant.Status,
     expected_unit_statuses: dict[str, List[StatusObject]] | None = None,

@@ -16,9 +16,9 @@ from literals import (
 from tests.integration.ha.helpers.helpers import reboot_unit
 from tests.integration.helpers import (
     APP_NAME,
-    IMAGE_RESOURCE,
     OBSERVER_LOG,
     are_apps_active_and_agents_idle,
+    deploy_valkey,
     exec_valkey_cli,
     fast_forward,
     get_cluster_addresses,
@@ -43,12 +43,7 @@ def is_fresh(path: str) -> str:
 
 def test_build_and_deploy(charm: str, juju: jubilant.Juju, substrate: Substrate) -> None:
     """Build the charm-under-test and deploy it with one unit."""
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=1,
-        trust=True,
-    )
+    deploy_valkey(charm, juju, substrate, num_units=1)
     juju.wait(
         lambda status: are_apps_active_and_agents_idle(status, APP_NAME, idle_period=30),
         timeout=600,

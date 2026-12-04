@@ -18,5 +18,6 @@ rules:
     ignore:
       - release.yaml:27
       - ci.yaml:151
+      - juju4-tests.yaml:46
   self-repository:
     disable: true

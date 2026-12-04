@@ -17,13 +17,13 @@ from tests.integration.helpers import (
     APP_NAME,
     DATA_INTEGRATOR_NAME,
     GLIDE_RUNNER_NAME,
-    IMAGE_RESOURCE,
     TLS_CHANNEL,
     TLS_NAME,
     WrongPassError,
     are_agents_idle,
     are_apps_active_and_agents_idle,
     auth_test,
+    deploy_valkey,
     does_status_match,
     get_cluster_endpoints,
     get_key,
@@ -82,12 +82,7 @@ def test_build_and_deploy(
     juju_k8s_model: jubilant.Juju,
 ) -> None:
     """Deploy the charm under test, the Authentik LDAP stack and Data Integrator."""
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=NUM_UNITS,
-        trust=True,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS)
     juju.deploy(glide_runner_charm, app=GLIDE_RUNNER_NAME)
     juju.deploy(DATA_INTEGRATOR_NAME, channel="latest/edge")
 

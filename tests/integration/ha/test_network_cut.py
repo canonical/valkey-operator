@@ -30,10 +30,10 @@ from tests.integration.helpers import (
     DEPLOY_TIMEOUT_S,
     DEPLOY_TIMEOUT_TLS_S,
     GLIDE_RUNNER_NAME,
-    IMAGE_RESOURCE,
     TLS_CHANNEL,
     TLS_NAME,
     are_apps_active_and_agents_idle,
+    deploy_valkey,
     download_client_certificate_from_unit,
     fast_forward,
     get_cluster_addresses,
@@ -56,12 +56,7 @@ def test_build_and_deploy(
     glide_runner_charm: str,
 ) -> None:
     """Build the charm-under-test and deploy it with three units."""
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=NUM_UNITS,
-        trust=True,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS)
     juju.deploy(glide_runner_charm, app=GLIDE_RUNNER_NAME)
 
     if tls_enabled:
