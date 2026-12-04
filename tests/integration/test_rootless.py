@@ -20,12 +20,12 @@ from tests.integration.ha.helpers.helpers import (
 )
 from tests.integration.helpers import (
     APP_NAME,
-    IMAGE_RESOURCE,
     OBSERVER_LOG,
     TLS_CHANNEL,
     TLS_NAME,
     are_agents_idle,
     are_apps_active_and_agents_idle,
+    deploy_valkey,
     download_client_certificate_from_unit,
     get_cluster_addresses,
     get_password,
@@ -45,12 +45,7 @@ def test_build_and_deploy(charm: str, juju: jubilant.Juju, substrate: Substrate)
     if substrate != Substrate.K8S:
         pytest.skip("Rootless tests are K8s-only")
 
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE,
-        num_units=NUM_UNITS,
-        trust=True,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS)
     juju.wait(
         lambda status: are_apps_active_and_agents_idle(status, APP_NAME, idle_period=30),
         timeout=600,

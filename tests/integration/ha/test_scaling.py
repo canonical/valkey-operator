@@ -18,8 +18,8 @@ from tests.integration.cw_helpers import (
 from tests.integration.helpers import (
     APP_NAME,
     GLIDE_RUNNER_NAME,
-    IMAGE_RESOURCE,
     are_apps_active_and_agents_idle,
+    deploy_valkey,
     existing_app,
     get_cluster_addresses,
     get_number_connected_replicas,
@@ -51,13 +51,7 @@ def test_build_and_deploy(
     else:
         storage = None
 
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=1,
-        trust=True,
-        storage=storage,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS, storage)
     juju.deploy(glide_runner_charm, app=GLIDE_RUNNER_NAME)
     juju.wait(
         lambda status: are_apps_active_and_agents_idle(
@@ -388,12 +382,7 @@ def test_remove_application_with_valkey_stopped(
     Sentinel keeps reporting the stopped primary, so the units must not wait for a scale-down
     lock they can never take.
     """
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=NUM_UNITS,
-        trust=True,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS)
     juju.wait(
         lambda status: are_apps_active_and_agents_idle(
             status, APP_NAME, unit_count=NUM_UNITS, idle_period=30

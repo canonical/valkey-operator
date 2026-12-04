@@ -45,6 +45,7 @@ def test_deploy_with_tls(juju: jubilant.Juju, charm: str, glide_runner_charm: st
         num_units=NUM_UNITS,
         constraints={"spaces": "alpha,data,alt"},
         bind="alpha valkey-peers=data valkey-client=data",
+        force=True if juju.version().major == 4 else False,
     )
     juju.deploy(
         glide_runner_charm,

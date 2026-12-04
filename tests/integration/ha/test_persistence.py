@@ -40,8 +40,8 @@ from tests.integration.helpers import (
     APP_NAME,
     DEPLOY_TIMEOUT_S,
     GLIDE_RUNNER_NAME,
-    IMAGE_RESOURCE,
     are_apps_active_and_agents_idle,
+    deploy_valkey,
     exec_valkey_cli,
     existing_app,
     fast_forward,
@@ -114,13 +114,7 @@ def test_build_and_deploy(
         # a detachable volume, so a new unit can reuse it
         juju.cli("create-storage-pool", "valkey-storage", "lxd")
         storage = {"data": "valkey-storage,2G"}
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=NUM_UNITS,
-        trust=True,
-        storage=storage,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS, storage)
     juju.deploy(glide_runner_charm, GLIDE_RUNNER_NAME)
     juju.wait(
         lambda status: are_apps_active_and_agents_idle(

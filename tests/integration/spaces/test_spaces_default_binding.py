@@ -31,7 +31,13 @@ def test_deploy_with_default_binding(
     juju: jubilant.Juju, charm: str, glide_runner_charm: str
 ) -> None:
     """Deploy with only a default binding, so the data endpoints follow it to `data`."""
-    juju.deploy(charm, num_units=NUM_UNITS, constraints={"spaces": "alpha,data"}, bind="data")
+    juju.deploy(
+        charm,
+        num_units=NUM_UNITS,
+        constraints={"spaces": "alpha,data"},
+        bind="data",
+        force=True if juju.version().major == 4 else False,
+    )
     juju.deploy(
         glide_runner_charm,
         app=GLIDE_RUNNER_NAME,

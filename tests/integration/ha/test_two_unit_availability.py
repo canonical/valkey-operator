@@ -22,8 +22,8 @@ from literals import CharmUsers, Substrate
 
 from ..helpers import (
     APP_NAME,
-    IMAGE_RESOURCE,
     are_apps_active_and_agents_idle,
+    deploy_valkey,
     exec_valkey_cli,
     existing_app,
     get_password,
@@ -49,12 +49,7 @@ def test_build_and_deploy_two_units(charm: str, juju: jubilant.Juju, substrate: 
         logger.info(f"App {app} already exists, skipping deploy.")
         return
 
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=NUM_UNITS,
-        trust=True,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS)
     juju.wait(
         lambda status: are_apps_active_and_agents_idle(status, APP_NAME, idle_period=30),
         timeout=600,
