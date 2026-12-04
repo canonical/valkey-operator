@@ -120,7 +120,7 @@ class ValkeyRefresh(charm_refresh.CharmSpecificCommon, abc.ABC):
             len(units_ordered) > 1
             and primary_ip
             == [
-                unit.get_endpoint(self.charm.state.substrate)
+                unit.get_advertised_address(self.charm.state.substrate)
                 for unit in self.charm.state.servers
                 if unit.unit_id == units_ordered[-1]
             ][0]
@@ -155,10 +155,7 @@ class MachinesValkeyRefresh(ValkeyRefresh, charm_refresh.CharmSpecificMachines):
         """Refresh the snap for the Valkey charm."""
         primary_ip = self.charm.sentinel_manager.get_primary_ip()
         active_sentinels = self.charm.sentinel_manager.get_active_sentinel_ips(primary_ip)
-        if (
-            primary_ip == self.charm.state.unit_server.get_endpoint(self.charm.state.substrate)
-            and len(active_sentinels) > 1
-        ):
+        if primary_ip == self.charm.state.advertised_address and len(active_sentinels) > 1:
             logger.debug("Triggering sentinel failover on primary IP %s", primary_ip)
             self.charm.sentinel_manager.failover()
 
