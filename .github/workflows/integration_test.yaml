@@ -12,6 +12,9 @@ on:
         description: Relative path to charm directory from repository directory
         default: .
         type: string
+      juju-channel:
+        description: Juju snap channel. Empty uses the spread.yaml default
+        type: string
 
 jobs:
   collect-integration-tests:
@@ -184,6 +187,7 @@ jobs:
         env:
           # Read on the runner by spread.yaml's `$(HOST: ...)` pass-through.
           GCS_SERVICE_ACCOUNT: ${{ secrets.GCS_SERVICE_ACCOUNT }}
+          CONCIERGE_JUJU_CHANNEL: ${{ inputs.juju-channel }}
       - name: Upload Allure results
         timeout-minutes: 3
         # Only upload results from one spread system & one spread variant

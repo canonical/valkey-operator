@@ -51,7 +51,7 @@ def test_build_and_deploy(
     else:
         storage = None
 
-    deploy_valkey(charm, juju, substrate, NUM_UNITS, storage)
+    deploy_valkey(charm, juju, substrate, 1, storage)
     juju.deploy(glide_runner_charm, app=GLIDE_RUNNER_NAME)
     juju.wait(
         lambda status: are_apps_active_and_agents_idle(
