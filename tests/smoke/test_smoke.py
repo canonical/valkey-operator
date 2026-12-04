@@ -2,7 +2,6 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 import logging
-from pathlib import Path
 
 import jubilant
 import pytest
@@ -11,9 +10,6 @@ from tests.smoke.helpers import (
     DEPLOY_TIMEOUT,
     TEST_KEY,
     TEST_VALUE,
-    TLS_CA_FILE,
-    TLS_CERT_FILE,
-    TLS_KEY_FILE,
     VALKEY_ADMIN_USER,
     download_client_certificate_from_unit,
     exec_valkey_cli,
@@ -21,6 +17,7 @@ from tests.smoke.helpers import (
     get_cluster_addresses,
     get_password,
     get_primary,
+    remove_downloaded_client_certificate,
     tls_enabled,
 )
 
@@ -137,5 +134,4 @@ def test_cleanup(juju: jubilant.Juju) -> None:
 
     if tls:
         logger.info("Remove downloaded TLS certificate files")
-        for file in [TLS_KEY_FILE, TLS_CERT_FILE, TLS_CA_FILE]:
-            Path(f"./{file}").unlink(missing_ok=True)
+        remove_downloaded_client_certificate()

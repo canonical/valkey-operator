@@ -3,6 +3,7 @@
 # See LICENSE file for licensing details.
 import logging
 import subprocess
+from pathlib import Path
 from typing import NamedTuple
 
 import jubilant
@@ -87,6 +88,12 @@ valkey_cli_result = NamedTuple(
 )
 
 
+def remove_downloaded_client_certificate() -> None:
+    """Remove the client certificates files from the host's filesystem."""
+    for file in [TLS_KEY_FILE, TLS_CERT_FILE, TLS_CA_FILE]:
+        Path(f"./{file}").unlink(missing_ok=True)
+
+
 def exec_valkey_cli(
     hostname: str,
     username: str,
@@ -100,7 +107,7 @@ def exec_valkey_cli(
         f"valkey-cli --no-auth-warning -h {hostname} -p {port} --user {username} --pass {password}"
     )
     if tls_enabled:
-        pre_command += " --tls --cert client.pem --key client.key --cacert client_ca.pem"
+        pre_command += f" --tls --cert {TLS_CERT_FILE} --key {TLS_KEY_FILE} --cacert {TLS_CA_FILE}"
     exec_command = f"{pre_command} {command}"
 
     result = subprocess.run(
