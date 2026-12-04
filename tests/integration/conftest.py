@@ -81,6 +81,15 @@ def juju(arch: str, model_name: str):
     # set-model-constraints replaces them all: keep any set on the model beforehand
     existing = [c for c in juju.cli("model-constraints").split() if not c.startswith("arch=")]
     juju.cli("set-model-constraints", *existing, f"arch={arch}")
+
+    if juju.version().major >= 4:
+        # Juju 4 does not add SSH keys by default anymore
+        for key_file in (pathlib.Path.home() / ".local/share/juju/ssh").glob("juju_id_*.pub"):
+            key = key_file.read_text().strip()
+            juju.cli("add-ssh-key", key)
+            # add-ssh-key exits 0 even when it rejects the key
+            assert key.split()[1] in juju.cli("ssh-keys", "--full"), f"{key_file} not added"
+
     yield juju
 
 
