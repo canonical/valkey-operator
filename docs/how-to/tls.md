@@ -169,7 +169,7 @@ into Valkey to ensure continued communication.
 ## Manage private keys
 
 You can manage private keys used by the charm to generate the certificate signing
-requests (CSR) by storing the private key in a [Juju secret](https://canonical-juju.readthedocs-hosted.com/en/latest/user/reference/secret/)
+requests (CSR) by storing the private key in a [Juju secret](https://canonical.com/juju/docs/juju-cli/3.6/reference/secret/)
 and then referencing the secret in the [charm configuration](https://documentation.ubuntu.com/juju/latest/howto/manage-applications/index.html#configure-an-application).
 
 ### Store the private key in a Juju secret
