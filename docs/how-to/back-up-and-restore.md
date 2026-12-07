@@ -42,7 +42,7 @@ juju deploy s3-integrator --channel 2/stable
 ```
 
 Store the access key and secret key in a
-[Juju secret](https://canonical-juju.readthedocs-hosted.com/en/latest/user/reference/secret/)
+[Juju secret](https://canonical.com/juju/docs/juju-cli/3.6/reference/secret/)
 and grant access to the integrator:
 
 ```shell
@@ -85,7 +85,7 @@ juju deploy azure-storage-integrator --channel 1/stable
 ```
 
 Store the storage-account key in a
-[Juju secret](https://canonical-juju.readthedocs-hosted.com/en/latest/user/reference/secret/)
+[Juju secret](https://canonical.com/juju/docs/juju-cli/3.6/reference/secret/)
 and grant access to the integrator:
 
 ```shell
@@ -150,7 +150,7 @@ bucket. If the bucket does not exist yet, Charmed Valkey creates it, which also
 requires permission to create buckets in the project.
 
 Store the JSON key in a
-[Juju secret](https://canonical-juju.readthedocs-hosted.com/en/latest/user/reference/secret/)
+[Juju secret](https://canonical.com/juju/docs/juju-cli/3.6/reference/secret/)
 under the `secret-key` content key and grant access to the integrator:
 
 ```shell
