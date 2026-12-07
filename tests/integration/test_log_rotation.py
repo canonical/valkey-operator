@@ -16,8 +16,10 @@ from literals import (
 from tests.integration.ha.helpers.helpers import reboot_unit
 from tests.integration.helpers import (
     APP_NAME,
+    JUJU_AGENT_FREEZE_SECONDS,
     OBSERVER_LOG,
     are_apps_active_and_agents_idle,
+    build_freeze_and_unfreeze_commands,
     deploy_valkey,
     exec_valkey_cli,
     fast_forward,
@@ -143,12 +145,12 @@ def test_topology_observer_follows_leadership(juju: jubilant.Juju, substrate: Su
     )
 
     old_leader = leader_unit_name(juju)
-    # SIGSTOP hangs the agent but keeps the observer running
-    pkill = "sudo pkill -x jujud" if substrate == Substrate.VM else "pkill -x containeragent"
+    # SIGSTOP hangs the agent but keeps the observer running.
+    freeze, unfreeze = build_freeze_and_unfreeze_commands(juju, substrate)
     # retry once, e.g. on K8s a liveness restart can beat the lease expiry
     for attempt in range(2):
         logger.info("Freezing the agent of %s, attempt %d", old_leader, attempt + 1)
-        juju.ssh(old_leader, pkill.replace("pkill", "pkill -STOP"))
+        juju.ssh(old_leader, freeze)
         try:
             for retry in Retrying(stop=stop_after_delay(300), wait=wait_fixed(10), reraise=True):
                 with retry:
@@ -157,8 +159,9 @@ def test_topology_observer_follows_leadership(juju: jubilant.Juju, substrate: Su
         except (AssertionError, ValueError):
             logger.info("Leadership stayed on %s", old_leader)
         finally:
-            # a restarted charm container leaves nothing to thaw
-            juju.ssh(old_leader, f"{pkill.replace('pkill', 'pkill -CONT')} || true")
+            # a restarted charm container (or a self-unfreezing Juju 4 freeze) leaves nothing to unfreeze
+            if unfreeze is not None:
+                juju.ssh(old_leader, unfreeze)
 
     new_leader = leader_unit_name(juju)
     assert new_leader != old_leader, f"leadership never left {old_leader}"
@@ -169,9 +172,19 @@ def test_topology_observer_follows_leadership(juju: jubilant.Juju, substrate: Su
         timeout=1200,
     )
 
-    for unit, count in ((new_leader, "1"), (old_leader, "0")):
-        # the brackets keep pgrep from matching this shell
-        assert juju.ssh(unit, "pgrep -fc '[t]opology_observer.py' || true").strip() == count, unit
+    logger.info("Ensure the observer only runs on the new leader and is stopped on the old one")
+    # the brackets keep pgrep from matching this shell
+    assert juju.ssh(new_leader, "pgrep -fc '[t]opology_observer.py' || true").strip() == "1"
+    # wait until the Juju agent is alive again to stop the topology observer
+    for retry in Retrying(
+        stop=stop_after_delay(JUJU_AGENT_FREEZE_SECONDS), wait=wait_fixed(10), reraise=True
+    ):
+        with retry:
+            assert (
+                juju.ssh(old_leader, "pgrep -fc '[t]opology_observer.py' || true").strip() == "0"
+            )
+            break
+
     sudo = "" if substrate == Substrate.K8S else "sudo "
     assert "Starting new observer" in juju.ssh(new_leader, f"{sudo}cat {OBSERVER_LOG}")
 

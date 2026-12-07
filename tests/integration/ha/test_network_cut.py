@@ -282,14 +282,21 @@ def test_network_cut_primary(  # noqa: C901
         if address == new_unit_ip:
             continue
         if ip_change:
-            assert not is_endpoint_in_sentinels(
-                juju, primary_endpoint, address, tls_enabled=tls_enabled
-            ), (
-                f"The old primary endpoint should not be present in sentinels list of hostname {address} after network cut and IP change."
-            )
-            assert is_endpoint_in_sentinels(juju, new_unit_ip, address, tls_enabled=tls_enabled), (
-                f"The new primary IP should be present in sentinels list of hostname {address} after network cut and IP change."
-            )
+            # wait for the charm's sequential Sentinel-reset to reach all units
+            for attempt in Retrying(
+                stop=stop_after_attempt(10), wait=wait_fixed(10), reraise=True
+            ):
+                with attempt:
+                    assert not is_endpoint_in_sentinels(
+                        juju, primary_endpoint, address, tls_enabled=tls_enabled
+                    ), (
+                        f"The old primary endpoint should not be present in sentinels list of hostname {address} after network cut and IP change."
+                    )
+                    assert is_endpoint_in_sentinels(
+                        juju, new_unit_ip, address, tls_enabled=tls_enabled
+                    ), (
+                        f"The new primary IP should be present in sentinels list of hostname {address} after network cut and IP change."
+                    )
         else:
             assert is_endpoint_in_sentinels(
                 juju, primary_endpoint, address, tls_enabled=tls_enabled

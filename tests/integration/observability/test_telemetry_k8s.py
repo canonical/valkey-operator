@@ -124,7 +124,7 @@ def test_metrics_exporter_with_tls(ensure_valkey, juju: jubilant.Juju) -> None:
     logger.info("Confirmed exporter TLS integration operational across all %s units", NUM_UNITS)
 
 
-def test_k8s_otelcol_integration(ensure_valkey, juju: jubilant.Juju) -> None:
+def test_k8s_otelcol_integration(ensure_valkey, juju: jubilant.Juju) -> None:  # noqa: C901
     """Deploy OpenTelemetry Collector and verify K8s telemetry relations and databags."""
     logger.info("Deploying OpenTelemetry Collector for K8s COS testing")
     status = juju.status()
@@ -181,14 +181,24 @@ def test_k8s_otelcol_integration(ensure_valkey, juju: jubilant.Juju) -> None:
             successes=3,
         )
 
-    cos_unit = f"{OTELCOL_K8S_APP}/0"
+    if juju.version().major == 4:
+        # Juju 4: `show-unit` relation application-data now uses the local side (was remote in 3.6)
+        unit = next(iter(juju.status().get_units(APP_NAME)))
+        metrics_endpoint = "metrics-endpoint"
+        grafana_endpoint = "grafana-dashboard"
+        logs_endpoint = "logging"
+    else:
+        unit = f"{OTELCOL_K8S_APP}/0"
+        metrics_endpoint = "metrics-endpoint"
+        grafana_endpoint = "grafana-dashboards-consumer"
+        logs_endpoint = "receive-loki-logs"
 
     # 1. Verify metrics-endpoint relation data
-    logger.info("Verifying metrics-endpoint relation data on %s", cos_unit)
+    logger.info("Verifying metrics-endpoint relation data on %s", unit)
     for attempt in Retrying(stop=stop_after_delay(180), wait=wait_fixed(5)):
         with attempt:
-            metrics_rel = get_relation_data(juju, cos_unit, "metrics-endpoint")
-            assert metrics_rel, f"No relation info found for metrics-endpoint on {cos_unit}"
+            metrics_rel = get_relation_data(juju, unit, metrics_endpoint)
+            assert metrics_rel, f"No relation info found for {metrics_endpoint} on {unit}"
             app_data = metrics_rel.get("application-data") or {}
             assert "scrape_jobs" in app_data, f"Missing 'scrape_jobs' in {app_data}"
             assert f":{METRICS_PORT}" in app_data["scrape_jobs"], (
@@ -202,24 +212,22 @@ def test_k8s_otelcol_integration(ensure_valkey, juju: jubilant.Juju) -> None:
     logger.info("Confirmed scrape_jobs and alert rules delivered via metrics-endpoint")
 
     # 2. Verify grafana-dashboard relation data
-    logger.info("Verifying grafana-dashboard relation data on %s", cos_unit)
+    logger.info("Verifying grafana-dashboard relation data on %s", unit)
     for attempt in Retrying(stop=stop_after_delay(120), wait=wait_fixed(5)):
         with attempt:
-            dashboard_rel = get_relation_data(juju, cos_unit, "grafana-dashboards-consumer")
-            assert dashboard_rel, (
-                f"No relation info found for grafana-dashboards-consumer on {cos_unit}"
-            )
+            dashboard_rel = get_relation_data(juju, unit, grafana_endpoint)
+            assert dashboard_rel, f"No relation info found for {grafana_endpoint} on {unit}"
             dash_app_data = dashboard_rel.get("application-data") or {}
             assert "dashboards" in dash_app_data, f"Missing 'dashboards' in {dash_app_data}"
             assert len(dash_app_data["dashboards"]) > 0, "No dashboards sent in relation data"
     logger.info("Confirmed Grafana dashboards delivered via grafana-dashboard")
 
     # 3. Verify logging relation
-    logger.info("Verifying logging relation on %s", cos_unit)
+    logger.info("Verifying logging relation on %s", unit)
     for attempt in Retrying(stop=stop_after_delay(120), wait=wait_fixed(5)):
         with attempt:
-            logging_rel = get_relation_data(juju, cos_unit, "receive-loki-logs")
-            assert logging_rel, f"No relation info found for receive-loki-logs on {cos_unit}"
+            logging_rel = get_relation_data(juju, unit, logs_endpoint)
+            assert logging_rel, f"No relation info found for {logs_endpoint} on {unit}"
             log_app_data = logging_rel.get("application-data") or {}
             assert "alert_rules" in log_app_data, f"Missing 'alert_rules' in {log_app_data}"
             assert "ValkeySentinelFailoverAborted" in log_app_data["alert_rules"], (

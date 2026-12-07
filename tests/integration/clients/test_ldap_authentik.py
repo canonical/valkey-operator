@@ -91,6 +91,9 @@ def test_build_and_deploy(
         channel="14/stable",
         trust=True,
         config={"profile": "testing"},
+        # Authentik only supports Postgresql/14, which doesn't support Juju 4
+        # https://github.com/canonical/authentik-server-operator/issues/143
+        force=True if juju.version().major == 4 else False,
     )
     juju_k8s_model.deploy(LDAP_SERVER_NAME, channel=AUTHENTIK_CHANNEL, trust=True)
     juju_k8s_model.deploy(LDAP_WORKER_NAME, channel=AUTHENTIK_CHANNEL, trust=True)

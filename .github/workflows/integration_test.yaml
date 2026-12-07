@@ -45,6 +45,8 @@ jobs:
       - name: Collect spread jobs
         id: collect-jobs
         shell: python
+        env:
+          CONCIERGE_JUJU_CHANNEL: ${{ inputs.juju-channel }}
         run: |
           import json
           import os
@@ -68,6 +70,10 @@ jobs:
               # Example: "test_charm.py"
               task = task.removeprefix("tests/spread/")
               if runner.endswith("-arm"):
+                  if os.environ["CONCIERGE_JUJU_CHANNEL"] == "4.1/edge" and task.startswith("k8s"):
+                    # Juju 4 fails to bootstrap Canonical K8s on ARM runners, don't append to job list
+                    # https://github.com/juju/juju/issues/24089
+                    continue
                   architecture = "arm64"
               else:
                   architecture = "amd64"

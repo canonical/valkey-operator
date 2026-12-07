@@ -38,6 +38,13 @@ LDAP_PG_NAME = "postgresql-k8s"
 LDAP_INGRESS_NAME = "traefik-k8s"
 
 
+@pytest.fixture(autouse=True)
+def skip_if_juju4(juju: jubilant.Juju):
+    """Skip the test if Juju 4."""
+    if juju.version().major == 4:
+        pytest.skip("GLAuth does not support Juju 4")
+
+
 def test_build_and_deploy(
     charm: str,
     glide_runner_charm: str,
