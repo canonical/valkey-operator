@@ -10,6 +10,7 @@ Deploy <deploy>
 Scale horizontally <scale-horizontally>
 Persistence <persistence>
 Client connections <clients>
+Juju spaces <juju-spaces>
 Manage passwords <manage-passwords>
 LDAP auth <ldap>
 TLS encryption <tls>
