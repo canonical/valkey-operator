@@ -556,6 +556,57 @@ def test_certificate_authentication(juju: jubilant.Juju) -> None:
     assert result == TEST_VALUE
 
 
+def test_disable_tls(juju: jubilant.Juju) -> None:
+    """Disable TLS on Valkey and the clients and ensure they can still read and write."""
+    logger.info("Disable client TLS")
+    juju.remove_relation(f"{APP_NAME}:client-certificates", f"{TLS_NAME}:certificates")
+    juju.wait(
+        lambda status: are_agents_idle(status, APP_NAME, idle_period=30, unit_count=NUM_UNITS),
+        timeout=600,
+    )
+
+    logger.info("Adjust configuration of clients")
+    juju.config(
+        app=REQUIRER_V0_NAME,
+        values={"use-mtls": "false", "use-certificate-auth": "false"},
+    )
+    juju.config(
+        app=REQUIRER_V1_NAME,
+        values={"use-mtls": "false", "use-certificate-auth": "false"},
+    )
+    juju.wait(
+        lambda status: are_agents_idle(status, REQUIRER_V1_NAME, idle_period=30),
+        timeout=100,
+    )
+
+    logger.info("Ensure TLS access for v0 client")
+    requirer_unit = next(iter(juju.status().get_units(REQUIRER_V0_NAME)))
+    get_credentials_action = juju.run(requirer_unit, "get-credentials")
+    username = get_credentials_action.results["usernames"]
+    get_action = juju.run(
+        requirer_unit,
+        "get",
+        params={"key": f"requirer-charm:{TEST_KEY}", "user": username},
+    )
+    assert get_action.status == "completed", "Action should succeed"
+    result = get_action.results["result"]
+    assert result == TEST_VALUE
+
+    logger.info("Ensure TLS access for v1 client")
+    requirer_unit = next(iter(juju.status().get_units(REQUIRER_V1_NAME)))
+    get_credentials_action = juju.run(requirer_unit, "get-credentials")
+    usernames = get_credentials_action.results["usernames"]
+    _, user_global_keyspace = usernames.split(",")
+    get_action = juju.run(
+        requirer_unit,
+        "get",
+        params={"key": TEST_KEY, "user": user_global_keyspace},
+    )
+    assert get_action.status == "completed", "Action should succeed"
+    result = get_action.results["result"]
+    assert result == TEST_VALUE
+
+
 def test_remove_client_relations(juju: jubilant.Juju) -> None:
     """Remove every client relation and ensure Valkey cleans up the client users without error."""
     logger.info("Remove the client relations")
