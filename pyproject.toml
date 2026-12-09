@@ -16,6 +16,7 @@ tenacity = "*"
 data-platform-helpers = ">=0.1.7"
 validators = ">=0.35.0"
 # dpcharmlibs-interfaces = ">=1.2.1"
+# test with branch
 dpcharmlibs-interfaces = { git = "https://github.com/canonical/data-platform-charmlibs.git", branch = "fix-secret-relabelling", subdirectory = "interfaces" }
 lightkube = ">=0.19.0"
 valkey = "^6.1.1"
