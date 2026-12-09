@@ -921,7 +921,7 @@ files = [
 
 [[package]]
 name = "dpcharmlibs-interfaces"
-version = "1.2.2"
+version = "1.2.3"
 description = "The dpcharmlibs.interfaces package."
 optional = false
 python-versions = ">=3.10"
@@ -938,7 +938,7 @@ pydantic = ">=2.11,<3"
 type = "git"
 url = "https://github.com/canonical/data-platform-charmlibs.git"
 reference = "fix-secret-relabelling"
-resolved_reference = "c16d0f024a1b0afc4dbcd53ed3a05c020c23a0c3"
+resolved_reference = "f2668ee17ae4c77d9bb3f6056c99b9e0e8336876"
 subdirectory = "interfaces"
 
 [[package]]
