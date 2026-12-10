@@ -10,16 +10,27 @@ from platform import machine
 
 import jubilant
 import pytest
-from tenacity import Retrying, stop_after_delay, wait_fixed
 
 from literals import Substrate
 from tests.integration.helpers import GLIDE_RUNNER_NAME, are_apps_active_and_agents_idle
 
 K8S_CLOUD_NAME = "ck8s"
-# Keep in step with the `k8s` snap channel pinned in concierge-k8s.yaml.
 K8S_SNAP_CHANNEL = "1.36-classic/stable"
-# Load-balancer address pool handed to the Canonical K8s load-balancer feature.
+K8S_BOOTSTRAP_CONFIG_PATH = "/tmp/k8s-bootstrap-config.yaml"
+# Load-balancer address pool handed to the Canonical K8s load-balancer feature
 K8S_LB_CIDR = "10.64.140.43-10.64.140.49"
+# Pin the pod CIDR away from the default 10.1.0.0/16, which collides with some CI runners' host network
+K8S_POD_CIDR = "10.42.0.0/16"
+# Components a plain bootstrap brings up; `k8s status --wait-ready` returns as soon as one node is
+# ready (https://github.com/canonical/k8s-snap/issues/1789) while these may still be initialising.
+K8S_COMPONENTS = (
+    "deployment/cilium-operator",
+    "deployment/coredns",
+    "deployment/metrics-server",
+    "daemonset/cilium",
+    "daemonset/ck-storage-rawfile-csi-node",
+    "statefulset/ck-storage-rawfile-csi-controller",
+)
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +152,7 @@ def _find_client_k8s_cloud(juju: jubilant.Juju) -> str | None:
 
 def _install_canonical_k8s_cloud(juju: jubilant.Juju, controller: str) -> None:
     """Install Canonical Kubernetes and register it with the controller."""
+    logger.info("Installing Canonical Kubernetes")
     subprocess.run(
         ["sudo", "snap", "install", "k8s", "--classic", "--channel", K8S_SNAP_CHANNEL],
         check=True,
@@ -151,7 +163,6 @@ def _install_canonical_k8s_cloud(juju: jubilant.Juju, controller: str) -> None:
     subprocess.run(["systemctl", "stop", "containerd.service"])
     subprocess.run(["rm", "-rf", "/run/containerd"])
 
-    # Bootstrap a single-node cluster with DNS and local storage, plus the load-balancer in L2 mode
     bootstrap_config = textwrap.dedent(
         f"""\
         cluster-config:
@@ -161,38 +172,54 @@ def _install_canonical_k8s_cloud(juju: jubilant.Juju, controller: str) -> None:
             enabled: true
           local-storage:
             enabled: true
+          gateway:
+            enabled: true
+          metrics-server:
+            enabled: true
           load-balancer:
             enabled: true
             l2-mode: true
             cidrs:
             - {K8S_LB_CIDR}
+        pod-cidr: {K8S_POD_CIDR}
         """
     )
-    subprocess.run(
-        ["sudo", "k8s", "bootstrap", "--file", "-"],
-        input=bootstrap_config.encode(),
+    logger.info("Bootstrap config: %s", bootstrap_config)
+
+    with open(K8S_BOOTSTRAP_CONFIG_PATH, "w") as f:
+        f.write(bootstrap_config)
+
+    result = subprocess.run(
+        ["sudo", "k8s", "bootstrap", "--timeout", "5m", "--file", K8S_BOOTSTRAP_CONFIG_PATH],
         check=True,
+        capture_output=True,
     )
+    logger.info(result)
+
     subprocess.run(["sudo", "k8s", "status", "--wait-ready"], check=True)
+
+    # `k8s status --wait-ready` returns as soon as one node is ready, but Cilium, CoreDNS, and
+    # storage may still be initializing — wait for each component to finish
+    for res in K8S_COMPONENTS:
+        exists = subprocess.run(
+            ["sudo", "k8s", "kubectl", "-n", "kube-system", "get", res],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        if exists.returncode != 0:
+            logger.info(f"Skipping rollout status for missing {res}")
+            continue
+        subprocess.run(
+            ["sudo", "k8s", "kubectl", "-n", "kube-system", "rollout", "status", res]
+            + ["--timeout=5m"],
+            check=True,
+        )
 
     # Configure kubectl now
     subprocess.run(["mkdir", "-p", str(pathlib.Path.home() / ".kube")], check=True)
     kubeconfig = subprocess.check_output(["sudo", "k8s", "config"])
     with open(str(pathlib.Path.home() / ".kube" / "config"), "w") as f:
         f.write(kubeconfig.decode())
-    for attempt in Retrying(stop=stop_after_delay(150), wait=wait_fixed(15)):
-        with attempt:
-            if (
-                len(
-                    subprocess.check_output(
-                        "kubectl get po -A  --field-selector=status.phase!=Running",
-                        shell=True,
-                        stderr=subprocess.DEVNULL,
-                    ).decode()
-                )
-                != 0
-            ):
-                raise Exception()
 
     config = kubeconfig.decode()
     juju.cli(
