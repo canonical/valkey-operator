@@ -12,14 +12,14 @@ and a [**cloud**](https://juju.is/docs/juju/cloud).
 ## Setup
 
 First, [bootstrap](https://juju.is/docs/juju/juju-bootstrap) the cloud controller
-and create a [model](https://canonical-juju.readthedocs-hosted.com/en/latest/user/reference/model/):
+and create a [model](https://canonical.com/juju/docs/juju-cli/3.6/reference/model/):
 
 ```shell
 juju bootstrap <cloud name> <controller name>
 juju add-model <model name>
 ```
 
-Then, use the [`juju deploy`](https://canonical-juju.readthedocs-hosted.com/en/latest/user/reference/juju-cli/list-of-juju-cli-commands/deploy/) command:
+Then, use the [`juju deploy`](https://canonical.com/juju/docs/juju-cli/3.6/reference/juju-cli/list-of-juju-cli-commands/deploy/) command:
 
 `````{tab-set}
 :sync-group: substrate
