@@ -147,6 +147,10 @@ def _install_canonical_k8s_cloud(juju: jubilant.Juju, controller: str) -> None:
     )
     subprocess.run(["sudo", "snap", "install", "kubectl", "--classic"], check=True)
 
+    # Canonical K8s' pre-init check refuses to bootstrap while Docker's /run/containerd exists;
+    subprocess.run(["systemctl", "stop", "containerd.service"])
+    subprocess.run(["rm", "-rf", "/run/containerd"])
+
     # Bootstrap a single-node cluster with DNS and local storage, plus the load-balancer in L2 mode
     bootstrap_config = textwrap.dedent(
         f"""\
