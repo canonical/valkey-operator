@@ -379,7 +379,7 @@ def test_vm_cos_lite_full_stack(
         pytest.skip(
             "COS Lite charms (prometheus-k8s, grafana-k8s, loki-k8s) are not available for arm64"
         )
-    # avoids setting up microk8s
+    # fetch lazily so the k8s cloud is only provisioned when this test actually runs
     k8s_cloud: str = request.getfixturevalue("k8s_cloud")
     logger.info("Setting up Kubernetes model for COS Lite")
     k8s_model_name = "cos-lite-k8s"

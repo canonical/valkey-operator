@@ -5,6 +5,7 @@ import json
 import logging
 import pathlib
 import subprocess
+import textwrap
 from platform import machine
 
 import jubilant
@@ -14,7 +15,11 @@ from tenacity import Retrying, stop_after_delay, wait_fixed
 from literals import Substrate
 from tests.integration.helpers import GLIDE_RUNNER_NAME, are_apps_active_and_agents_idle
 
-MICROK8S_CLOUD_NAME = "mk8s"
+K8S_CLOUD_NAME = "ck8s"
+# Keep in step with the `k8s` snap channel pinned in concierge-k8s.yaml.
+K8S_SNAP_CHANNEL = "1.36-classic/stable"
+# Load-balancer address pool handed to the Canonical K8s load-balancer feature.
+K8S_LB_CIDR = "10.64.140.43-10.64.140.49"
 
 logger = logging.getLogger(__name__)
 
@@ -134,20 +139,45 @@ def _find_client_k8s_cloud(juju: jubilant.Juju) -> str | None:
     return None
 
 
-def _install_microk8s_cloud(juju: jubilant.Juju, controller: str) -> None:
-    """Install microk8s and register it with the controller."""
-    subprocess.run(["sudo", "snap", "install", "--classic", "microk8s"], check=True)
-    subprocess.run(["sudo", "snap", "install", "--classic", "kubectl"], check=True)
-    subprocess.run(["sudo", "microk8s", "enable", "dns"], check=True)
-    subprocess.run(["sudo", "microk8s", "enable", "hostpath-storage"], check=True)
+def _install_canonical_k8s_cloud(juju: jubilant.Juju, controller: str) -> None:
+    """Install Canonical Kubernetes and register it with the controller."""
     subprocess.run(
-        ["sudo", "microk8s", "enable", "metallb:10.64.140.43-10.64.140.49"],
+        ["sudo", "snap", "install", "k8s", "--classic", "--channel", K8S_SNAP_CHANNEL],
         check=True,
     )
+    subprocess.run(["sudo", "snap", "install", "kubectl", "--classic"], check=True)
+
+    # Canonical K8s' pre-init check refuses to bootstrap while Docker's /run/containerd exists;
+    subprocess.run(["systemctl", "stop", "containerd.service"])
+    subprocess.run(["rm", "-rf", "/run/containerd"])
+
+    # Bootstrap a single-node cluster with DNS and local storage, plus the load-balancer in L2 mode
+    bootstrap_config = textwrap.dedent(
+        f"""\
+        cluster-config:
+          network:
+            enabled: true
+          dns:
+            enabled: true
+          local-storage:
+            enabled: true
+          load-balancer:
+            enabled: true
+            l2-mode: true
+            cidrs:
+            - {K8S_LB_CIDR}
+        """
+    )
+    subprocess.run(
+        ["sudo", "k8s", "bootstrap", "--file", "-"],
+        input=bootstrap_config.encode(),
+        check=True,
+    )
+    subprocess.run(["sudo", "k8s", "status", "--wait-ready"], check=True)
 
     # Configure kubectl now
     subprocess.run(["mkdir", "-p", str(pathlib.Path.home() / ".kube")], check=True)
-    kubeconfig = subprocess.check_output(["sudo", "microk8s", "config"])
+    kubeconfig = subprocess.check_output(["sudo", "k8s", "config"])
     with open(str(pathlib.Path.home() / ".kube" / "config"), "w") as f:
         f.write(kubeconfig.decode())
     for attempt in Retrying(stop=stop_after_delay(150), wait=wait_fixed(15)):
@@ -167,7 +197,7 @@ def _install_microk8s_cloud(juju: jubilant.Juju, controller: str) -> None:
     config = kubeconfig.decode()
     juju.cli(
         "add-k8s",
-        MICROK8S_CLOUD_NAME,
+        K8S_CLOUD_NAME,
         "--client",
         "--controller",
         controller,
@@ -176,29 +206,29 @@ def _install_microk8s_cloud(juju: jubilant.Juju, controller: str) -> None:
     )
 
 
-def _cleanup_microk8s_cloud(juju: jubilant.Juju, controller: str) -> None:
-    """Destroy microk8s models, remove cloud from controller, and uninstall packages."""
+def _cleanup_canonical_k8s_cloud(juju: jubilant.Juju, controller: str) -> None:
+    """Destroy k8s models, remove cloud from controller, and uninstall packages."""
     models = json.loads(juju.cli("models", "--format", "json", include_model=False))
     for model in models["models"]:
-        if MICROK8S_CLOUD_NAME == model.get("cloud"):
+        if K8S_CLOUD_NAME == model.get("cloud"):
             logger.info(f"Destroying model {model.get('name')}...")
             juju.destroy_model(model=model.get("name"), destroy_storage=True, force=True)
 
     juju.cli(
         "remove-k8s",
         "--client",
-        MICROK8S_CLOUD_NAME,
+        K8S_CLOUD_NAME,
         "--controller",
         controller,
         include_model=False,
     )
-    subprocess.run(["sudo", "snap", "remove", "--purge", "microk8s"], check=True)
+    subprocess.run(["sudo", "snap", "remove", "--purge", "k8s"], check=True)
     subprocess.run(["sudo", "snap", "remove", "--purge", "kubectl"], check=True)
 
 
 @pytest.fixture(scope="module")
 def k8s_cloud(arch: str, lxd_controller: str, juju: jubilant.Juju, substrate: Substrate):
-    """Provision a microk8s cloud, if a k8s cloud isn't already present, and return the name."""
+    """Provision a Canonical K8s cloud if no k8s cloud is present, and return its name."""
     if substrate == Substrate.K8S:
         yield ""
         return
@@ -222,13 +252,13 @@ def k8s_cloud(arch: str, lxd_controller: str, juju: jubilant.Juju, substrate: Su
         return
 
     try:
-        _install_microk8s_cloud(juju, lxd_controller)
+        _install_canonical_k8s_cloud(juju, lxd_controller)
     except subprocess.CalledProcessError as e:
         pytest.exit(str(e))
 
-    yield MICROK8S_CLOUD_NAME
+    yield K8S_CLOUD_NAME
 
-    _cleanup_microk8s_cloud(juju, lxd_controller)
+    _cleanup_canonical_k8s_cloud(juju, lxd_controller)
 
 
 @pytest.fixture(scope="module")
