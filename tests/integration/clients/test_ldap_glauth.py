@@ -38,7 +38,7 @@ LDAP_PG_NAME = "postgresql-k8s"
 LDAP_INGRESS_NAME = "traefik-k8s"
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture(scope="module", autouse=True)
 def skip_if_juju4(juju: jubilant.Juju):
     """Skip the test if Juju 4."""
     if juju.version().major == 4:

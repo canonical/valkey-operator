@@ -67,7 +67,7 @@ def _ingress_serving_scheme(status: jubilant.Status, ingress_name: str) -> str |
     return serving.group("scheme") if serving else None
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture(scope="module", autouse=True)
 def skip_if_arm(arch: str):
     """Skip the test if arm infra."""
     if arch == "arm64":
