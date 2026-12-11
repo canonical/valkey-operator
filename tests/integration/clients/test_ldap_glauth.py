@@ -136,11 +136,11 @@ def test_ldap_integration(
     """Connect Valkey to the LDAP provider."""
     logger.info("Integrating Valkey with LDAP")
     if substrate == Substrate.VM:
-        juju_k8s_model_name = juju_k8s_model.model.split(":")[1]
+        # The offers are on a separate controller, consume with controller-qualified model ref
         ldap_name = "ldap"
         ca_name = "ca"
-        juju.consume(f"{juju_k8s_model_name}.{ldap_name}")
-        juju.consume(f"{juju_k8s_model_name}.{ca_name}")
+        juju.consume(f"{juju_k8s_model.model}.{ldap_name}")
+        juju.consume(f"{juju_k8s_model.model}.{ca_name}")
     else:
         ldap_name = LDAP_NAME
         ca_name = TLS_NAME

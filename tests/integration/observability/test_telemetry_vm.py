@@ -274,15 +274,15 @@ def _setup_cos_lite_k8s(juju_k8s: jubilant.Juju, k8s_model_name: str) -> bool:
     return needs_wait
 
 
-def _connect_vm_to_cos_lite(juju: jubilant.Juju, k8s_model_name: str) -> bool:
+def _connect_vm_to_cos_lite(juju: jubilant.Juju, k8s_model_ref: str) -> bool:
     """Consume offers and connect otelcol on VM to COS Lite backends."""
     needs_wait = _ensure_vm_otelcol(juju)
 
     status_vm = juju.status()
     for offer_name in ["prometheus-remote-write", "loki-logging", "grafana-dashboard"]:
         if offer_name not in status_vm.apps:
-            logger.info("Consuming offer %s.%s", k8s_model_name, offer_name)
-            juju.consume(f"{k8s_model_name}.{offer_name}")
+            logger.info("Consuming offer %s.%s", k8s_model_ref, offer_name)
+            juju.consume(f"{k8s_model_ref}.{offer_name}")
 
     if not is_integrated(juju, OTELCOL_VM_APP, "send-remote-write", "prometheus-remote-write"):
         juju.integrate(f"{OTELCOL_VM_APP}:send-remote-write", "prometheus-remote-write")
@@ -370,7 +370,6 @@ def _verify_telemetry_in_cos_lite(juju: jubilant.Juju, juju_k8s: jubilant.Juju) 
 def test_vm_cos_lite_full_stack(
     ensure_valkey,
     juju: jubilant.Juju,
-    lxd_controller: str,
     arch: str,
     request: pytest.FixtureRequest,
 ) -> None:
@@ -379,22 +378,23 @@ def test_vm_cos_lite_full_stack(
         pytest.skip(
             "COS Lite charms (prometheus-k8s, grafana-k8s, loki-k8s) are not available for arm64"
         )
-    # fetch lazily so the k8s cloud is only provisioned when this test actually runs
-    k8s_cloud: str = request.getfixturevalue("k8s_cloud")
+    # fetch lazily so the k8s controller is only provisioned when this test actually runs
+    k8s_controller: str = request.getfixturevalue("k8s_controller")
     logger.info("Setting up Kubernetes model for COS Lite")
     k8s_model_name = "cos-lite-k8s"
-    model_ref = f"{lxd_controller}:{k8s_model_name}" if lxd_controller else k8s_model_name
+    model_ref = f"{k8s_controller}:{k8s_model_name}" if k8s_controller else k8s_model_name
     juju_k8s = jubilant.Juju(model=model_ref)
     juju_k8s.wait_timeout = 1000
     try:
-        juju_k8s.add_model(k8s_model_name, cloud=k8s_cloud, controller=lxd_controller or None)
+        juju_k8s.add_model(k8s_model_name, controller=k8s_controller or None)
         juju_k8s.cli("set-model-constraints", f"arch={arch}")
     except jubilant.CLIError as e:
         if "already exists" not in str(e).lower():
             raise
 
     k8s_needs_wait = _setup_cos_lite_k8s(juju_k8s, k8s_model_name)
-    vm_needs_wait = _connect_vm_to_cos_lite(juju, k8s_model_name)
+    # Offers are on a separate controller, consume with controller-qualified model ref
+    vm_needs_wait = _connect_vm_to_cos_lite(juju, model_ref)
 
     if k8s_needs_wait or vm_needs_wait:
         logger.info("Waiting for COS Lite and otelcol to become active")
