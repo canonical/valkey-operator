@@ -64,11 +64,23 @@ def listening_hosts(juju: jubilant.Juju, unit: str) -> dict[str, set[int]]:
 
 def published_hosts(juju: jubilant.Juju, requirer: str) -> set[str]:
     """Return every host Valkey publishes to `requirer` over the client relation."""
-    unit = next(iter(juju.status().get_units(requirer)))
-    info = json.loads(juju.cli("show-unit", unit, "--format", "json"))[unit]
-    data = next(r for r in info["relation-info"] if r["endpoint"] == EXTERNAL_CLIENTS_RELATION)[
-        "application-data"
-    ]
+    if juju.version().major == 4:
+        # Juju 4: `show-unit` relation application-data now uses the local side (was remote in 3.6)
+        unit = next(iter(juju.status().get_units(APP_NAME)))
+        info = json.loads(juju.cli("show-unit", unit, "--format", "json"))[unit]
+        data = next(
+            r["application-data"]
+            for r in info["relation-info"]
+            if r["endpoint"] == EXTERNAL_CLIENTS_RELATION
+            and any(u.split("/")[0] == requirer for u in r.get("related-units", {}))
+        )
+    else:
+        unit = next(iter(juju.status().get_units(requirer)))
+        info = json.loads(juju.cli("show-unit", unit, "--format", "json"))[unit]
+        data = next(
+            r for r in info["relation-info"] if r["endpoint"] == EXTERNAL_CLIENTS_RELATION
+        )["application-data"]
+
     return {
         endpoint.rsplit(":", 1)[0]
         for request in json.loads(data["requests"])

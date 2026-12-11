@@ -17,9 +17,9 @@ from tests.integration.cw_helpers import (
 from tests.integration.helpers import (
     APP_NAME,
     GLIDE_RUNNER_NAME,
-    IMAGE_RESOURCE,
     are_agents_idle,
     are_apps_active_and_agents_idle,
+    deploy_valkey,
     get_cluster_addresses,
     get_full_sync_stat,
     get_password,
@@ -48,13 +48,7 @@ def test_build_and_deploy(
         # 1G for dump.rdb + 1G for transfer from primary + 1G breathing room
         storage = {"data": "kubernetes,3G"}
 
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=NUM_UNITS,
-        trust=True,
-        storage=storage,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS, storage)
     juju.deploy(glide_runner_charm, app=GLIDE_RUNNER_NAME)
     juju.wait(
         lambda status: are_agents_idle(
@@ -257,7 +251,12 @@ def test_attach_storage_after_removing_application(
     juju.wait(lambda status: not juju.status().get_units(APP_NAME))
 
     logger.info("Deploy new application with previous storage")
-    juju.deploy(charm, trust=True, attach_storage=storage_ids[-1])
+    juju.deploy(
+        charm,
+        trust=True,
+        attach_storage=storage_ids[-1],
+        force=True if juju.version().major == 4 else False,
+    )
     storage_ids.pop()
     juju.wait(
         lambda status: are_apps_active_and_agents_idle(

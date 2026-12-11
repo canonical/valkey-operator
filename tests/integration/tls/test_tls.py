@@ -10,12 +10,12 @@ from tests.integration.helpers import (
     APP_NAME,
     DEPLOY_TIMEOUT_TLS_S,
     GLIDE_RUNNER_NAME,
-    IMAGE_RESOURCE,
     TLS_CHANNEL,
     TLS_NAME,
     are_agents_idle,
     are_apps_active_and_agents_idle,
     auth_test,
+    deploy_valkey,
     download_client_certificate_from_unit,
     get_cluster_endpoints,
     get_key,
@@ -34,12 +34,7 @@ def test_build_and_deploy(
     charm: str, juju: jubilant.Juju, substrate: Substrate, glide_runner_charm: str
 ) -> None:
     """Deploy the charm under test and a TLS provider."""
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=NUM_UNITS,
-        trust=True,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS)
     juju.deploy(glide_runner_charm, app=GLIDE_RUNNER_NAME)
     juju.deploy(TLS_NAME, channel=TLS_CHANNEL)
     juju.integrate(f"{APP_NAME}:client-certificates", TLS_NAME)

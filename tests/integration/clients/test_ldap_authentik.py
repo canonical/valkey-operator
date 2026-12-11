@@ -17,13 +17,13 @@ from tests.integration.helpers import (
     APP_NAME,
     DATA_INTEGRATOR_NAME,
     GLIDE_RUNNER_NAME,
-    IMAGE_RESOURCE,
     TLS_CHANNEL,
     TLS_NAME,
     WrongPassError,
     are_agents_idle,
     are_apps_active_and_agents_idle,
     auth_test,
+    deploy_valkey,
     does_status_match,
     get_cluster_endpoints,
     get_key,
@@ -67,7 +67,7 @@ def _ingress_serving_scheme(status: jubilant.Status, ingress_name: str) -> str |
     return serving.group("scheme") if serving else None
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture(scope="module", autouse=True)
 def skip_if_arm(arch: str):
     """Skip the test if arm infra."""
     if arch == "arm64":
@@ -82,12 +82,7 @@ def test_build_and_deploy(
     juju_k8s_model: jubilant.Juju,
 ) -> None:
     """Deploy the charm under test, the Authentik LDAP stack and Data Integrator."""
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=NUM_UNITS,
-        trust=True,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS)
     juju.deploy(glide_runner_charm, app=GLIDE_RUNNER_NAME)
     juju.deploy(DATA_INTEGRATOR_NAME, channel="latest/edge")
 
@@ -96,6 +91,9 @@ def test_build_and_deploy(
         channel="14/stable",
         trust=True,
         config={"profile": "testing"},
+        # Authentik only supports Postgresql/14, which doesn't support Juju 4
+        # https://github.com/canonical/authentik-server-operator/issues/143
+        force=True if juju.version().major == 4 else False,
     )
     juju_k8s_model.deploy(LDAP_SERVER_NAME, channel=AUTHENTIK_CHANNEL, trust=True)
     juju_k8s_model.deploy(LDAP_WORKER_NAME, channel=AUTHENTIK_CHANNEL, trust=True)
@@ -168,11 +166,11 @@ def test_ldap_integration(
     """Connect Valkey to the LDAP provider."""
     logger.info("Integrating Valkey with LDAP")
     if substrate == Substrate.VM:
-        juju_k8s_model_name = juju_k8s_model.model.split(":")[1]
+        # The offers are on a separate controller, consume with controller-qualified model ref
         ldap_name = "ldap"
         ca_name = "ca"
-        juju.consume(f"{juju_k8s_model_name}.{ldap_name}")
-        juju.consume(f"{juju_k8s_model_name}.{ca_name}")
+        juju.consume(f"{juju_k8s_model.model}.{ldap_name}")
+        juju.consume(f"{juju_k8s_model.model}.{ca_name}")
     else:
         ldap_name = LDAP_NAME
         ca_name = TLS_NAME

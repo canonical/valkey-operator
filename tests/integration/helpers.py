@@ -62,6 +62,26 @@ TLS_CA_FILE = "client_ca.pem"
 DATA_INTEGRATOR_NAME = "data-integrator"
 # the charm process sees the logs storage at its VM path on both substrates
 OBSERVER_LOG = f"/var/snap/valkey-charmed/common/var/log/valkey/{TOPOLOGY_OBSERVER_LOG_FILENAME}"
+JUJU_AGENT_FREEZE_SECONDS = 120
+
+
+def deploy_valkey(
+    charm: str,
+    juju: jubilant.Juju,
+    substrate: Substrate,
+    num_units: int,
+    storage: dict | None = None,
+) -> None:
+    """Deploy the Valkey charm."""
+    juju.deploy(
+        charm,
+        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
+        num_units=num_units,
+        trust=True if substrate == Substrate.K8S else False,
+        # https://github.com/juju/juju/issues/24055
+        force=True if substrate == Substrate.VM and juju.version().major == 4 else False,
+        storage=storage,
+    )
 
 
 def does_status_match(
@@ -931,3 +951,29 @@ def leader_unit_name(juju: jubilant.Juju) -> str:
         if unit.leader:
             return unit_name
     raise ValueError(f"No leader found in app {APP_NAME}")
+
+
+def build_freeze_and_unfreeze_commands(
+    juju: jubilant.Juju, substrate: Substrate
+) -> tuple[str, str | None]:
+    """Build the SIGSTOP (freeze) and best-effort SIGCONT (thaw) commands for a unit's agent.
+
+    Returns `(freeze, unfreeze)`; `unfreeze` is `None` when the freeze already unfreezes itself.
+    The agent binary is `jujud` on Juju 3 VM, `jujuagentd` on Juju 4 VM, `containeragent` on K8s.
+
+    On Juju 4 the frozen agent also serves `juju ssh`, and once frozen the agent can no longer
+    accept other connections to unfreeze the unit -> the freeze is one detached, self-thawing
+    script.
+    """
+    if substrate == Substrate.K8S:
+        pkill = "pkill -x containeragent"
+    elif juju.version().major == 4:
+        pkill = "sudo pkill -x jujuagentd"
+    else:
+        pkill = "sudo pkill -x jujud"
+    stop = pkill.replace("pkill", "pkill -STOP")
+    cont = pkill.replace("pkill", "pkill -CONT")
+    if substrate == Substrate.VM and juju.version().major == 4:
+        inner = f"sleep 3; {stop}; sleep {JUJU_AGENT_FREEZE_SECONDS}; {cont}"
+        return f"nohup sh -c '{inner}' >/dev/null 2>&1 &", None
+    return stop, f"{cont} || true"

@@ -13,8 +13,8 @@ from literals import Substrate
 from tests.integration.helpers import (
     APP_NAME,
     DEPLOY_TIMEOUT_S,
-    IMAGE_RESOURCE,
     are_apps_active_and_agents_idle,
+    deploy_valkey,
 )
 from tests.integration.observability.helpers import NUM_UNITS
 
@@ -27,12 +27,7 @@ def ensure_valkey(juju: jubilant.Juju, charm: str, substrate: Substrate) -> None
     status = juju.status()
     if APP_NAME not in status.apps:
         logger.info("Deploying %s with %s units", APP_NAME, NUM_UNITS)
-        juju.deploy(
-            charm,
-            resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-            num_units=NUM_UNITS,
-            trust=True,
-        )
+        deploy_valkey(charm, juju, substrate, NUM_UNITS)
         juju.wait(
             lambda s: are_apps_active_and_agents_idle(s, APP_NAME, idle_period=30),
             timeout=DEPLOY_TIMEOUT_S,

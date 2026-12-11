@@ -15,12 +15,12 @@ from statuses import CharmStatuses, ClusterStatuses
 from tests.integration.helpers import (
     APP_NAME,
     GLIDE_RUNNER_NAME,
-    IMAGE_RESOURCE,
     INTERNAL_USERS_SECRET_LABEL,
     NoAuthError,
     WrongPassError,
     are_apps_active_and_agents_idle,
     auth_test,
+    deploy_valkey,
     does_status_match,
     exec_valkey_cli,
     fast_forward,
@@ -45,12 +45,7 @@ def test_build_and_deploy(
     charm: str, juju: jubilant.Juju, substrate: Substrate, glide_runner_charm: str
 ) -> None:
     """Build the charm-under-test and deploy it with three units."""
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=NUM_UNITS,
-        trust=True,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS)
     juju.deploy(glide_runner_charm, app=GLIDE_RUNNER_NAME)
     juju.wait(
         lambda status: are_apps_active_and_agents_idle(

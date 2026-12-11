@@ -16,12 +16,12 @@ from tests.integration.helpers import (
     APP_NAME,
     DEPLOY_TIMEOUT_TLS_S,
     GLIDE_RUNNER_NAME,
-    IMAGE_RESOURCE,
     TLS_CERT_FILE,
     TLS_CHANNEL,
     TLS_NAME,
     are_agents_idle,
     are_apps_active_and_agents_idle,
+    deploy_valkey,
     does_status_match,
     download_client_certificate_from_unit,
     get_cluster_endpoints,
@@ -49,12 +49,7 @@ def test_build_and_deploy(
         capture_output=True,
     )
 
-    juju.deploy(
-        charm,
-        resources=IMAGE_RESOURCE if substrate == Substrate.K8S else None,
-        num_units=NUM_UNITS,
-        trust=True,
-    )
+    deploy_valkey(charm, juju, substrate, NUM_UNITS)
     juju.deploy(glide_runner_charm, app=GLIDE_RUNNER_NAME)
     juju.deploy(TLS_NAME, channel=TLS_CHANNEL)
     juju.deploy(
