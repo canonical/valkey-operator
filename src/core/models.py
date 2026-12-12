@@ -22,6 +22,7 @@ from dpcharmlibs.interfaces import (
     OpsPeerUnitRepositoryInterface,
     OptionalSecretStr,
     PeerModel,
+    ValkeyResponseModel,
 )
 from pydantic import (
     BaseModel,
@@ -29,6 +30,7 @@ from pydantic import (
     Field,
     ValidationError,
     ValidationInfo,
+    computed_field,
     field_validator,
 )
 from typing_extensions import Annotated
@@ -425,6 +427,23 @@ class PeerUnitModel(PeerModel):
     ldap_sync_failed: bool = Field(default=False)
     applied_persistence_config: PersistenceConfig | None = Field(default=None)
     local_data_offset: LocalDataOffset | None = Field(default=None)
+
+
+class ValkeyResponseModelV0(ValkeyResponseModel):
+    """Valkey response to a requirer on the data-interfaces v0 protocol.
+
+    For a v0 requirer, `responses()` returns a `DataContractV0`, which does not declare
+    `sentinel_endpoints`: set on it, the field is a pydantic extra and is published under its
+    Python name instead of the `sentinel-endpoints` key v1 requirers get. This model declares
+    it, and still publishes `sentinel_endpoints`, the key earlier revisions wrote, for v0
+    requirers that read it.
+    """
+
+    @computed_field(alias="sentinel_endpoints")
+    @property
+    def legacy_sentinel_endpoints(self) -> str | None:
+        """The Sentinel endpoints, under the key earlier revisions published to v0 requirers."""
+        return self.sentinel_endpoints
 
 
 class RelationState:

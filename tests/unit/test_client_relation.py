@@ -168,12 +168,61 @@ def test_add_new_client_user_v0(mock_request_async_lock):
         assert response["database"] == key_prefix
         assert response["endpoints"] == f"valkey-primary:{CLIENT_PORT}"
         assert response["read-only-endpoints"] == f"valkey-replicas:{CLIENT_PORT}"
-        assert response["sentinel_endpoints"] == f"{primary_endpoint}:{SENTINEL_PORT}"
+        # v0 requirers get the same key as v1 requirers, and the legacy key is kept for
+        # requirers that read it.
+        assert response["sentinel-endpoints"] == f"{primary_endpoint}:{SENTINEL_PORT}"
+        assert response["sentinel_endpoints"] == response["sentinel-endpoints"]
         assert response["version"] == valkey_version
         assert response["mode"] == "sentinel"
         assert secret_user.latest_content.get("username") == f"relation-{client_relation.id}"
         assert secret_user.latest_content.get("password")
         assert secret_tls.latest_content.get("tls") == "false"
+
+
+def test_update_client_relations_v0(mock_request_async_lock):
+    """A v0 response written by an older revision gets both Sentinel keys on update."""
+    primary_endpoint = "valkey-0.valkey-endpoints"
+    key_prefix = "test:*"
+
+    ctx = testing.Context(ValkeyCharm, app_trusted=True)
+    peer_relation = testing.PeerRelation(
+        id=1,
+        endpoint=PEER_RELATION,
+        local_unit_data={"start-state": "started", "hostname": primary_endpoint},
+    )
+    status_peer_relation = testing.PeerRelation(id=2, endpoint=STATUS_PEERS_RELATION)
+    client_relation = testing.Relation(
+        id=3,
+        endpoint=EXTERNAL_CLIENTS_RELATION,
+        remote_app_data={"database": key_prefix},
+        local_app_data={
+            "database": key_prefix,
+            "endpoints": f"valkey-primary:{CLIENT_PORT}",
+            "mode": "sentinel",
+            "sentinel_endpoints": f"valkey-9.valkey-endpoints:{SENTINEL_PORT}",
+            "version": "9.0.1",
+        },
+    )
+    container = testing.Container(name=CONTAINER, can_connect=True)
+    state_in = testing.State(
+        leader=True,
+        relations={peer_relation, status_peer_relation, client_relation},
+        containers={container},
+        model=testing.Model(name="my-vm-model", type="lxd"),
+    )
+
+    with (
+        patch("managers.sentinel.SentinelManager.get_primary_ip", return_value=primary_endpoint),
+        patch("common.client.SentinelClient.replicas_primary", return_value=[]),
+        patch("common.client.ValkeyClient.info_server", return_value={"valkey_version": "9.0.1"}),
+        ctx(ctx.on.update_status(), state_in) as manager,
+    ):
+        manager.charm.client_events._update_client_relations()
+        state_out = manager.run()
+
+    response = state_out.get_relation(client_relation.id).local_app_data
+    assert response["sentinel-endpoints"] == f"{primary_endpoint}:{SENTINEL_PORT}"
+    assert response["sentinel_endpoints"] == response["sentinel-endpoints"]
 
 
 def test_client_user_already_exists(mock_request_async_lock):

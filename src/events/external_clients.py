@@ -6,7 +6,7 @@
 
 import logging
 import time
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import ops
 from charmlibs.interfaces.certificate_transfer import (
@@ -18,6 +18,7 @@ from dpcharmlibs.interfaces import (
     BulkResourcesRequestedEvent,
     RequirerCommonModel,
     ResourceProviderEventHandler,
+    ResourceProviderModel,
     ResourceRequestedEvent,
     ValkeyResponseModel,
 )
@@ -30,6 +31,7 @@ from common.exceptions import (
     ValkeyTLSLoadError,
     ValkeyWorkloadCommandError,
 )
+from core.models import ValkeyResponseModelV0
 from literals import (
     CERTIFICATE_TRANSFER_RELATION,
     EXTERNAL_CLIENTS_RELATION,
@@ -142,12 +144,7 @@ class ExternalClientsEvents(ops.Object):
             response = next(
                 (
                     res
-                    # `responses()` is typed to return the base model, but builds the
-                    # concrete `ValkeyResponseModel` from the model argument above.
-                    for res in cast(
-                        list[ValkeyResponseModel],
-                        self.valkey_provides.responses(event.relation, ValkeyResponseModel),
-                    )
+                    for res in self._responses(event.relation)
                     if res.request_id == request.request_id
                 ),
                 None,
@@ -275,6 +272,20 @@ class ExternalClientsEvents(ops.Object):
             event.defer()
             return
 
+    def _responses(self, relation: ops.Relation) -> list[ValkeyResponseModel]:
+        """Get the responses published on a client relation as Valkey response models.
+
+        `responses()` is typed to return the base model. For v1 requirers it builds
+        `ValkeyResponseModel` instances from the model argument, but for a v0 requirer it
+        returns a `DataContractV0`, which is converted to `ValkeyResponseModelV0`.
+        """
+        return [
+            response
+            if isinstance(response, ValkeyResponseModel)
+            else ValkeyResponseModelV0.model_validate(response, from_attributes=True)
+            for response in self.valkey_provides.responses(relation, ValkeyResponseModel)
+        ]
+
     def _update_client_relations(self) -> None:
         """Update provider data for client relations."""
         logger.info("Updating provider data for client relations")
@@ -291,7 +302,7 @@ class ExternalClientsEvents(ops.Object):
         version = self.charm.cluster_manager.get_version(primary_ip)
 
         for relation in self.charm.state.external_client_relations:
-            if not (responses := self.valkey_provides.responses(relation, ValkeyResponseModel)):
+            if not (responses := self._responses(relation)):
                 logger.warning("Skipping relation %s with no responses.", relation.id)
                 continue
 
@@ -304,9 +315,6 @@ class ExternalClientsEvents(ops.Object):
                     logger.warning("Skipping relation %s, no matching response.", relation.id)
                     continue
 
-                # `responses()` builds concrete `ValkeyResponseModel` instances from the
-                # model argument, though it is typed to return the base model.
-                current_response = cast(ValkeyResponseModel, current_response)
                 current_response.endpoints = primary_endpoints
                 current_response.read_only_endpoints = replica_endpoints
                 current_response.sentinel_endpoints = sentinel_endpoints
@@ -314,7 +322,7 @@ class ExternalClientsEvents(ops.Object):
                 current_response.tls_ca = tls_ca
                 current_response.version = version
 
-            self.valkey_provides.set_responses(relation.id, responses)
+            self.valkey_provides.set_responses(relation.id, list[ResourceProviderModel](responses))
 
     def _on_ca_relation_created(self, event: ops.RelationCreatedEvent) -> None:
         """Set up the relation for the certificate-transfer interface."""
