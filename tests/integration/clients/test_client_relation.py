@@ -12,12 +12,13 @@
 # test_mtls                             | yes        | yes   | user/password    | different CA
 # test_certificate_authentication       | yes        | yes   | via certificate  | different CA
 # test_remove_client_relations          | yes        | yes   | -                | different CA
+import json
 import logging
 
 import jubilant
 import pytest
 
-from literals import CharmUsers, Substrate
+from literals import EXTERNAL_CLIENTS_RELATION, CharmUsers, Substrate
 from tests.integration.helpers import (
     APP_NAME,
     DEPLOY_TIMEOUT_TLS_S,
@@ -119,6 +120,14 @@ def test_integrate_client_interface_v0(juju: jubilant.Juju) -> None:
     assert get_action.status == "completed", "Action should succeed"
     result = get_action.results["result"]
     assert result == TEST_VALUE
+
+    logger.info("Ensure the Sentinel endpoints are published under the v1 key too")
+    info = json.loads(juju.cli("show-unit", requirer_unit, "--format", "json"))[requirer_unit]
+    data = next(r for r in info["relation-info"] if r["endpoint"] == EXTERNAL_CLIENTS_RELATION)[
+        "application-data"
+    ]
+    assert data["sentinel-endpoints"]
+    assert data["sentinel_endpoints"] == data["sentinel-endpoints"]
 
 
 def test_integrate_client_interface_v1(juju: jubilant.Juju) -> None:
