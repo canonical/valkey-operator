@@ -114,3 +114,18 @@ options:
       recommended to add appropriate network security measures when exposing Valkey externally. 
       Requires TLS encryption through a `client-certificates` relation, otherwise will be ignored. 
       Also consider "juju expose/unexpose".
+
+  expose-external:
+    type: string
+    default: "false"
+    description: |
+      Determine how to expose Valkey externally on a Kubernetes cluster.
+      Possible values: 'false', 'nodeport', 'loadbalancer'.
+
+  loadbalancer-extra-annotations:
+    type: string
+    default: "{}"
+    description: |
+      A JSON string representing extra annotations for the Kubernetes service created
+      and managed by the charm. Only considered when 'expose-external' is set to
+      'loadbalancer'.

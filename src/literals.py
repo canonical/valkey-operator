@@ -306,3 +306,11 @@ class K8sService(StrEnum):
 
     PRIMARY = "primary"
     REPLICAS = "replicas"
+
+
+class K8sServiceType(StrEnum):
+    """Supported K8s service types."""
+
+    CLUSTER_IP = "ClusterIP"
+    NODE_PORT = "NodePort"
+    LOAD_BALANCER = "LoadBalancer"

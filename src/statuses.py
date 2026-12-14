@@ -121,6 +121,20 @@ class PersistenceStatuses(Enum):
     )
 
 
+class ConfigStatuses(Enum):
+    """Collection of statuses for configuration."""
+
+    EXPOSE_EXTERNAL_INVALID = StatusObject(
+        status="blocked",
+        message="Invalid value for config option `expose-external`",
+    )
+
+    LOADBALANCER_ANNOTATIONS_INVALID = StatusObject(
+        status="blocked",
+        message="Invalid value for config option `loadbalancer-extra-annotations`",
+    )
+
+
 class StartStatuses(Enum):
     """Collection of possible statuses related to the service start."""
 

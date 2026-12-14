@@ -4,6 +4,7 @@
 
 """Manager for all config related tasks."""
 
+import json
 import logging
 from pathlib import Path
 
@@ -33,7 +34,7 @@ from literals import (
     Substrate,
     TLSState,
 )
-from statuses import CharmStatuses, PersistenceStatuses
+from statuses import CharmStatuses, ConfigStatuses, PersistenceStatuses
 
 logger = logging.getLogger(__name__)
 
@@ -423,10 +424,22 @@ class ConfigManager(ManagerStatusProtocol):
         """Compute the config manager's statuses."""
         status_list: list[StatusObject] = []
 
-        if scope == "app":
-            try:
-                PersistenceConfig.from_charm_config(self.state.config)
-            except ValidationError:
-                status_list.append(PersistenceStatuses.INVALID_CONFIG.value)
+        if scope == "unit":
+            return [CharmStatuses.ACTIVE_IDLE.value]
+
+        try:
+            PersistenceConfig.from_charm_config(self.state.config)
+        except ValidationError:
+            status_list.append(PersistenceStatuses.INVALID_CONFIG.value)
+
+        expose_external = self.state.config.get("expose-external", "false")
+        if expose_external not in ["false", "nodeport", "loadbalancer"]:
+            status_list.append(ConfigStatuses.EXPOSE_EXTERNAL_INVALID.value)
+
+        try:
+            extra_annotations = str(self.state.config.get("loadbalancer-extra-annotations", "{}"))
+            json.loads(extra_annotations)
+        except json.JSONDecodeError:
+            status_list.append(ConfigStatuses.LOADBALANCER_ANNOTATIONS_INVALID.value)
 
         return status_list if status_list else [CharmStatuses.ACTIVE_IDLE.value]
