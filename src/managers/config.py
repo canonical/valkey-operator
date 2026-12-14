@@ -4,7 +4,6 @@
 
 """Manager for all config related tasks."""
 
-import json
 import logging
 from pathlib import Path
 
@@ -432,14 +431,14 @@ class ConfigManager(ManagerStatusProtocol):
         except ValidationError:
             status_list.append(PersistenceStatuses.INVALID_CONFIG.value)
 
-        expose_external = self.state.config.get("expose-external", "false")
-        if expose_external not in ["false", "nodeport", "loadbalancer"]:
+        try:
+            self.state.get_configured_k8s_service_type()
+        except ValueError:
             status_list.append(ConfigStatuses.EXPOSE_EXTERNAL_INVALID.value)
 
         try:
-            extra_annotations = str(self.state.config.get("loadbalancer-extra-annotations", "{}"))
-            json.loads(extra_annotations)
-        except json.JSONDecodeError:
+            self.state.get_loadbalancer_extra_annotations()
+        except ValueError:
             status_list.append(ConfigStatuses.LOADBALANCER_ANNOTATIONS_INVALID.value)
 
         return status_list if status_list else [CharmStatuses.ACTIVE_IDLE.value]

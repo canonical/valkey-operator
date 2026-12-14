@@ -4,6 +4,7 @@
 
 """Objects representing the cluster state of Valkey."""
 
+import json
 import logging
 import socket
 import subprocess
@@ -42,6 +43,7 @@ from literals import (
     PEER_RELATION,
     S3_RELATION_NAME,
     STATUS_PEERS_RELATION,
+    K8sServiceType,
     RestoreFailure,
     Substrate,
 )
@@ -589,3 +591,36 @@ class ClusterState(ops.Object, StatusesStateProtocol):
                     )
 
         return entity_permissions
+
+    def get_configured_k8s_service_type(self) -> K8sServiceType:
+        """Get the configured type of K8s service."""
+        expose_external = self.config.get("expose-external", "false")
+        match expose_external:
+            case "false":
+                return K8sServiceType.CLUSTER_IP
+            case "nodeport":
+                return K8sServiceType.NODE_PORT
+            case "loadbalancer":
+                return K8sServiceType.LOAD_BALANCER
+            case _:
+                raise ValueError("Invalid config value for `expose-external`")
+
+    def get_loadbalancer_extra_annotations(self) -> dict[str, str]:
+        """Get the configured extra-annotations for a loadbalancer in K8s."""
+        annotations_config = str(self.config.get("loadbalancer-extra-annotations", "{}"))
+
+        try:
+            extra_annotations = json.loads(annotations_config)
+        except json.JSONDecodeError:
+            raise ValueError("Cannot decode config value for `loadbalancer-extra-annotations`")
+
+        if extra_annotations and not isinstance(extra_annotations, dict):
+            raise ValueError("Config value for `loadbalancer-extra-annotations` must be dict")
+
+        if (
+            extra_annotations
+            and self.get_configured_k8s_service_type() != K8sServiceType.LOAD_BALANCER
+        ):
+            raise ValueError("Invalid K8s service type")
+
+        return extra_annotations

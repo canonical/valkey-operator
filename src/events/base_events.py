@@ -1016,6 +1016,8 @@ class BaseEvents(ops.Object):
             return
 
         self._store_persistence_config()
+        if self.charm.substrate == Substrate.K8S:
+            self.charm.sentinel_manager.reconcile_k8s_services()
 
         # the leader gets no relation-changed for its own app databag write
         state = self.charm.state

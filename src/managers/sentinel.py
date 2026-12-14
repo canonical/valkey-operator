@@ -35,6 +35,7 @@ from literals import (
     TLS_PORT,
     CharmUsers,
     K8sService,
+    K8sServiceType,
     Substrate,
 )
 from statuses import CharmStatuses, ScaleDownStatuses
@@ -566,9 +567,28 @@ class SentinelManager(ManagerStatusProtocol):
     def reconcile_k8s_services(self) -> None:
         """Create or update the services in Kubernetes."""
         valkey_port = TLS_PORT if self.state.unit_server.is_tls_enabled else CLIENT_PORT
+        try:
+            service_type = self.state.get_configured_k8s_service_type()
+        except ValueError:
+            service_type = K8sServiceType.CLUSTER_IP
 
-        self.k8s_client.ensure_endpoint_service(role=K8sService.PRIMARY.value, port=valkey_port)  # pyright: ignore[reportOptionalMemberAccess]
-        self.k8s_client.ensure_endpoint_service(role=K8sService.REPLICAS.value, port=valkey_port)  # pyright: ignore[reportOptionalMemberAccess]
+        try:
+            extra_annotations = self.state.get_loadbalancer_extra_annotations()
+        except ValueError:
+            extra_annotations = {}
+
+        self.k8s_client.ensure_endpoint_service(  # pyright: ignore[reportOptionalMemberAccess]
+            role=K8sService.PRIMARY.value,
+            port=valkey_port,
+            service_type=service_type,
+            annotations=extra_annotations,
+        )
+        self.k8s_client.ensure_endpoint_service(  # pyright: ignore[reportOptionalMemberAccess]
+            role=K8sService.REPLICAS.value,
+            port=valkey_port,
+            service_type=service_type,
+            annotations=extra_annotations,
+        )
 
     def set_pod_labels(self) -> None:
         """Set labels for primary and replica pods in Kubernetes."""
