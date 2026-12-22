@@ -185,21 +185,7 @@ class ValkeyCharm(ops.CharmBase):
 
         if not self.workload.alive():
             logger.info("Restarting workload")
-            if self.app.planned_units() == 1:
-                # there is no other sentinel to query
-                primary_ip = self.state.advertised_address
-            else:
-                primary_ip = self.sentinel_manager.get_primary_ip()
-            self.auth_manager.configure_auth()
-            self.config_manager.configure_services(primary_ip)
-            self.metrics_manager.reconcile()
-            self.workload.start()
-
-            # config sets min-replicas-to-write=1; reassert the correct value now the server is up
-            self.cluster_manager.reconcile_min_replicas_to_write()
-            if self.unit.is_leader() and self.state.substrate == Substrate.K8S:
-                self.sentinel_manager.set_pod_labels()
-
+            self.base_events.start_stopped_workload()
             logger.info("Confirming health after upgrade")
 
         if not (

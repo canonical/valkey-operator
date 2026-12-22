@@ -30,6 +30,7 @@ from core.models import PersistenceConfig
 from literals import (
     ARCHIVE_STORAGE,
     CLIENT_PORT,
+    CONTAINER,
     DATA_STORAGE,
     INTERNAL_USERS_PASSWORD_CONFIG,
     INTERNAL_USERS_SECRET_LABEL_SUFFIX,
@@ -80,6 +81,9 @@ class BaseEvents(ops.Object):
             self.charm.on[PEER_RELATION].relation_departed, self._on_peer_relation_departed
         )
         self.framework.observe(self.charm.on.update_status, self._on_update_status)
+        if self.charm.substrate == Substrate.K8S:
+            # a restarted workload container comes back without the Pebble layer
+            self.framework.observe(self.charm.on[CONTAINER].pebble_ready, self._on_pebble_ready)
         self.framework.observe(self.charm.on.upgrade_charm, self._on_upgrade_charm)
         self.framework.observe(self.charm.on.leader_elected, self._on_leader_elected)
         self.framework.observe(self.charm.on.config_changed, self._on_config_changed)
@@ -525,6 +529,8 @@ class BaseEvents(ops.Object):
             logger.warning("Service not started")
             return
 
+        self._restart_stopped_workload()
+
         self.charm.metrics_manager.reconcile()
 
         if not self.charm.state.cluster.is_restore_in_progress:
@@ -539,6 +545,57 @@ class BaseEvents(ops.Object):
             self.charm.topology_manager.start_observer()
         except (ValkeyWorkloadCommandError, ValueError) as e:
             logger.error("Failed to start topology observer: %s", e)
+
+    def _on_pebble_ready(self, event: ops.PebbleReadyEvent) -> None:
+        """Start the services again when the workload container was restarted under a started unit."""
+        if self.charm.state.unit_server.is_started:
+            self._restart_stopped_workload()
+
+    def _restart_stopped_workload(self) -> None:
+        """Queue a restart when this started unit's Valkey or Sentinel is not running.
+
+        A workload container restart loses the Pebble layer, so nothing would start the services
+        again, and the unit would keep reporting active while nothing listens. A refresh starts
+        the workload itself (`post_refresh_handling`), and a backup or restore owns the services
+        while it runs, so neither queues one. A restart already queued is not queued again.
+        """
+        refresh = self.charm.refresh
+        if (
+            not self.charm.state.unit_server.is_active
+            or self.charm.state.unit_server.model.restart_run_id
+            or self.charm.state.unit_server.is_backup_in_progress
+            or self.charm.state.cluster.is_restore_in_progress
+            or (refresh is not None and not refresh.next_unit_allowed_to_refresh)
+            or self.charm.workload.alive()
+        ):
+            return
+
+        logger.warning("Valkey or Sentinel is not running on a started unit, queuing a restart")
+        self.charm.state.unit_server.update({"is_valkey_healthy": False})
+        self.charm.request_restart()
+
+    def start_stopped_workload(self) -> None:
+        """Re-apply the config and start every service of a started unit whose workload stopped.
+
+        Raises:
+            ValkeyCannotGetPrimaryIPError: if no Sentinel knows the primary.
+            ValkeyServicesFailedToStartError: if the services do not start.
+            ValkeyServiceNotAliveError: if the services are not alive after the start.
+        """
+        if self.charm.app.planned_units() == 1:
+            # there is no other sentinel to query
+            primary_ip = self.charm.state.advertised_address
+        else:
+            primary_ip = self.charm.sentinel_manager.get_primary_ip()
+        self.charm.auth_manager.configure_auth()
+        self.charm.config_manager.configure_services(primary_ip)
+        self.charm.metrics_manager.reconcile()
+        self.charm.workload.start()
+
+        # config sets min-replicas-to-write=1; reassert the correct value now the server is up
+        self.charm.cluster_manager.reconcile_min_replicas_to_write()
+        if self.charm.unit.is_leader() and self.charm.state.substrate == Substrate.K8S:
+            self.charm.sentinel_manager.set_pod_labels()
 
     def _on_upgrade_charm(self, event: ops.UpgradeCharmEvent) -> None:
         """Restart the topology observer so it runs the new charm code."""
@@ -809,18 +866,15 @@ class BaseEvents(ops.Object):
     ) -> OperationResult:
         """Restart the services and check their health, see `restart_workload`."""
         try:
-            # a RETRY_HOLD retry must not kill the load or sync the previous attempt started
-            if restart_valkey and self.charm.cluster_manager.runs_requested_process():
-                self.charm.workload.restart(self.charm.workload.valkey_service)
-            if restart_sentinel:
-                # if primary endpoint is given, write sentinel config
-                # this is necessary as Sentinel may rewrite its config file since the last write
-                if primary_endpoint != "":
-                    self.charm.config_manager.set_sentinel_config_properties(
-                        primary_endpoint=primary_endpoint
-                    )
-                self.charm.sentinel_manager.restart_service()
+            if not self.charm.workload.alive():
+                # the workload container restarted and lost the Pebble layer: start everything
+                self.start_stopped_workload()
+                restart_valkey = restart_sentinel = True
+            else:
+                self._restart_running_services(restart_valkey, restart_sentinel, primary_endpoint)
         except (
+            ValkeyCannotGetPrimaryIPError,
+            ValkeyServiceNotAliveError,
             ValkeyServicesFailedToStartError,
             ValkeyWorkloadCommandError,
         ) as e:
@@ -845,6 +899,22 @@ class BaseEvents(ops.Object):
 
         self.charm.state.unit_server.update({"is_sentinel_healthy": True})
         return OperationResult.RELEASE
+
+    def _restart_running_services(
+        self, restart_valkey: bool, restart_sentinel: bool, primary_endpoint: str
+    ) -> None:
+        """Restart the requested services of a running workload, see `_restart_services`."""
+        # a RETRY_HOLD retry must not kill the load or sync the previous attempt started
+        if restart_valkey and self.charm.cluster_manager.runs_requested_process():
+            self.charm.workload.restart(self.charm.workload.valkey_service)
+        if restart_sentinel:
+            # if primary endpoint is given, write sentinel config
+            # this is necessary as Sentinel may rewrite its config file since the last write
+            if primary_endpoint != "":
+                self.charm.config_manager.set_sentinel_config_properties(
+                    primary_endpoint=primary_endpoint
+                )
+            self.charm.sentinel_manager.restart_service()
 
     def _move_address(self) -> OperationResult:  # noqa: C901
         """Move this unit to its `pending_ip` with at most one failover, see DA296.

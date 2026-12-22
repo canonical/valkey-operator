@@ -717,6 +717,19 @@ def reboot_unit(juju: jubilant.Juju, unit_name: str, substrate: Substrate) -> No
         delete_pod(unit_name.replace("/", "-"), juju.model)
 
 
+def restart_workload_container(juju: jubilant.Juju, unit_name: str) -> None:
+    """Restart only the `valkey` container of a K8s unit, as a failed liveness probe does.
+
+    Pebble runs as PID 1 and exits on SIGTERM, so kubelet starts the container again, without
+    the charm's Pebble layer. The exec loses its connection when the container goes, so its
+    return code is not checked.
+    """
+    config.load_kube_config()
+    kube_client = client.api.core_v1_api.CoreV1Api()
+    logger.info("Restarting the valkey container of %s", unit_name)
+    _pod_exec(kube_client, juju.model, unit_name.replace("/", "-"), "valkey", ["kill", "1"])
+
+
 def delete_pod(pod_name: str, namespace="testing") -> None:
     """Delete a pod from the cluster."""
     # Load the kubeconfig file from your local machine (~/.kube/config)

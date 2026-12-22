@@ -86,6 +86,7 @@ def test_exporter_env_rendered_vm(vm_environment):
         assert env["REDIS_EXPORTER_WEB_LISTEN_ADDRESS"] == f"127.0.0.1:{METRICS_PORT}"
 
 
+@pytest.mark.real_workload_alive
 def test_dead_exporter_does_not_mark_workload_unhealthy(mocker):
     """A stopped or dead exporter must not make workload.alive() return False."""
     container = mocker.MagicMock()

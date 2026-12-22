@@ -99,3 +99,17 @@ def mock_refresh():
         patch("charm_refresh._main._RefreshVersions", Mock(return_value=versions_mock)),
     ):
         yield
+
+
+@pytest.fixture(autouse=True)
+def mock_k8s_workload_alive(request, mocker):
+    """Report the K8s workload running, as it is on a started unit, unless a test opts out.
+
+    Scenario containers have no Pebble services, so `alive()` would otherwise be False and
+    `update-status` would queue a restart of a stopped workload (see `test_workload_recovery`).
+    Tests of `alive()` itself, or of a unit whose services stopped, opt out with
+    `@pytest.mark.real_workload_alive`.
+    """
+    if request.node.get_closest_marker("real_workload_alive"):
+        return
+    mocker.patch("workload_k8s.ValkeyK8sWorkload.alive", return_value=True)

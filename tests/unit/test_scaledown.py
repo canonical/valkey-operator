@@ -420,6 +420,7 @@ def test_repeat_detach_is_noop_once_going_away():
     mock_stop.assert_not_called()
 
 
+@pytest.mark.real_workload_alive
 @pytest.mark.parametrize("local_healthy", [True, False])
 def test_unreachable_primary_skips_the_lock(primary_reachable, local_healthy):
     """Sentinel keeps reporting a primary that is down, so the unit leaves without the lock.
