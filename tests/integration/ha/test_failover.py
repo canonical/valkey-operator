@@ -25,6 +25,7 @@ from tests.integration.ha.helpers.helpers import (
     get_unit_name_from_primary_ip,
     patch_restart_delay,
     reboot_unit,
+    restart_workload_container,
     send_process_control_signal,
 )
 
@@ -658,6 +659,36 @@ def test_reboot_primary(tls_enabled: bool, juju: jubilant.Juju, substrate: Subst
         password=get_password(juju, user=CharmUsers.VALKEY_ADMIN),
         last_written_value=stats.last_written_value,
         tls_enabled=tls_enabled,
+    )
+
+
+@pytest.mark.parametrize("tls_enabled", [False, True], ids=["tls_off", "tls_on"])
+def test_workload_container_restart(
+    tls_enabled: bool, juju: jubilant.Juju, substrate: Substrate
+) -> None:
+    """A restarted workload container loses the Pebble layer; the charm starts Valkey again."""
+    if substrate != Substrate.K8S:
+        pytest.skip("Workload container restarts are K8s-only")
+
+    app_name = existing_app(juju) or APP_NAME
+    if tls_enabled:
+        download_client_certificate_from_unit(juju, APP_NAME)
+    unit_name = next(iter(juju.status().get_units(app_name)))
+    admin_password = get_password(juju, CharmUsers.VALKEY_ADMIN)
+
+    restart_workload_container(juju, unit_name)
+
+    # pebble-ready, or the next update-status, queues the restart that starts the services
+    for attempt in Retrying(stop=stop_after_attempt(60), wait=wait_fixed(10), reraise=True):
+        with attempt:
+            unit_ip = get_ip_from_unit(juju, unit_name, substrate)
+            assert ping(
+                unit_ip, CharmUsers.VALKEY_ADMIN, admin_password, tls_enabled=tls_enabled
+            ), f"Valkey on {unit_name} is not answering after its container restarted"
+
+    juju.wait(
+        lambda status: are_apps_active_and_agents_idle(status, app_name, idle_period=30),
+        timeout=1200,
     )
 
 

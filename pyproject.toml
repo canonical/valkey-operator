@@ -109,6 +109,9 @@ log_cli_format = "%(asctime)s %(levelname)s %(name)s %(message)s"
 log_cli_date_format = "%Y-%m-%dT%H:%M:%SZ"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "real_workload_alive: run the K8s workload's real alive() instead of the unit tests' default",
+]
 
 # Linting tools configuration
 [tool.ruff]
